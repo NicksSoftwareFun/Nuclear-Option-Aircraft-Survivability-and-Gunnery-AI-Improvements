@@ -1,6 +1,33 @@
 Changelog
 =========
 
+## v0.8.33 (prerelease)
+Survival:
+- Reacts to gunfire aimed at it (seen within human reaction time), not only to missiles: shoots back, releases early or breaks off.
+- Release points in view of gun air defence inside its reach are refused unless terrain hides the approach.
+- Side-wide danger map: places where the side recently lost aircraft, took gunfire or saw launches are avoided for a few minutes; centred on the identified killer when it is on the map.
+- Warships seeing or locking us are no longer a reason to break off by themselves; a ship launch during an attack on an important target gets a confident early release instead.
+- Low egress and reposition turns are bank-limited (60 deg, 45 deg while sinking) to stop rolling past knife-edge near the ground.
+- Ground and speed guards: wings level and full power when sinking toward terrain or running out of speed in plugin turns.
+- After a radar missile loses its lock, stays side-on with the jammer on; jinks out of the coasting missile's path; turns for terrain cover after firing.
+Weapons and targets:
+- Glide bombs (PAB-80LR, PAB-250LR, GBM-500LR) use their real glide reach from their own aerodynamics and release from standoff; pop-ups climb only as high as the bomb needs.
+- Heavy bombs prefer buildings (factories, bunkers, hangars, shelters) near the track; SAM suppression only with guided missiles left.
+- AGM-48s are kept off ships they can't reach from outside the ship's missile range; anti-ship missiles go to ships, buildings and fixed air defence, not vehicles.
+- Radar SAMs covering our targets are hunted first when enough missiles can hurt them; masked, close-in salvos instead of single long shots.
+- Medusas and other jammers time-share pods across the radars threatening friendly aircraft, with warship radars weighted up.
+- Eyeball scouting down radar-warning bearings on the approach; mixed rocket and missile salvos against point defence.
+- Clean-up extend after gun, rocket and laser passes over armed vehicles.
+Helicopters:
+- Missiles before guns: no gunship orbit while suitable missiles are left; flex gun pods aim at the pilot's target.
+- Unmask holds its own height, fires on unmasking (nose brought onto the target), remasks if nothing happens.
+- Side-gun gunships (Tarantula) hold a fixed orbit and roll wings level for straight firing passes while the gun bears.
+- Safer departures (no 30 m legs right after lift-off).
+Flight:
+- Home base inside a long-range SAM ring no longer traps aircraft in a circle; they land.
+- Radar aircraft hold station in a large figure 8 outside SAM rings, high when far from the front.
+- Stuck detection, re-planning when a reposition makes no progress, re-attack after a pop-up overshoot.
+
 ## v0.8.4 (prerelease)
 First public prerelease.
 - Threat-aware attack planning: release points outside known SAM rings, terrain masking, pop-up attacks, low egress away from threats.

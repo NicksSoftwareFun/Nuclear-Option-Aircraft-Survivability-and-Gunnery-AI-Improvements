@@ -59,6 +59,19 @@ namespace AIPilotTuning
             return false;
         }
 
+        /// Another station with a missile left that is meant for this kind of target (air or surface).
+        private static bool MissileFor(Aircraft ac, WeaponStation gunStation, Unit u)
+        {
+            bool air = u is Aircraft;
+            foreach (WeaponStation ws in ac.weaponStations)
+            {
+                WeaponInfo wi = ws?.WeaponInfo;
+                if (ws == gunStation || wi == null || !wi.missile || wi.gun || ws.Ammo <= 0) continue;
+                if ((air ? wi.effectiveness.antiAir : wi.effectiveness.antiSurface) >= 0.25f) return true;
+            }
+            return false;
+        }
+
         /// Weight on the stock target score for a gun station (1 = unchanged).
         internal static float Weight(Aircraft ac, WeaponStation st, Unit u)
         {
@@ -66,6 +79,9 @@ namespace AIPilotTuning
             if (wi == null || !wi.gun || u == null) return 1f;
             float range = wi.targetRequirements.maxRange;
             bool helo = HeloBrain.Of(ac) != null;
+            // 0.8.20 Escalation: Chicanes with AGM-48 / ATP-1 / IRM-S1 still aboard went into gunship
+            // orbits on helicopters and IFVs with the 30 mm turret and died circling. Missiles first, the gun once they are gone.
+            if (helo && MissileFor(ac, st, u)) return 0.05f;
             if (u is Aircraft)
                 // a helicopter gun chasing a jet never gets a shot
                 return helo && u.speed > 90f ? 0.05f : 1f;

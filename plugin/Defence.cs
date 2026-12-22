@@ -86,6 +86,24 @@ namespace AIPilotTuning
             return s - ecm;
         }
 
+        /// A radar missile that loses its lock keeps flying to where our last known speed and heading would take us, and its
+        /// proximity fuse still works. So break out of that path: up when low, down when high. A vertical move leaves the
+        /// speed toward the guiding radar at zero, so the lock stays broken.
+        internal static bool Jink(AIPilotCombatModes s, Aircraft ac, Brain b, Vector3 beam, ref GlobalPosition dest)
+        {
+            if (ac.radarAlt > 350f) return false; // already diving for the deck
+            if (Time.timeSinceLevelLoad - b.jinkStart > 6f)
+            {
+                b.jinkStart = Time.timeSinceLevelLoad;
+                Plugin.Decision(ac, "JINK: lock breaking, pull up out of the path the missile is coasting along");
+            }
+            if (Time.timeSinceLevelLoad - b.jinkStart > 4f) return false;
+            F.followTerrain(s) = false;
+            F.aimEffort(s) = 1f;
+            dest = (ac.transform.position + (beam + Vector3.up * 0.5f) * 1000f).ToGlobalPosition();
+            return true;
+        }
+
         internal static void ApplyCm(Aircraft ac, bool on, int index)
         {
             byte? idx = index >= 0 ? (byte?)(byte)index : ac.countermeasureManager.activeIndex;
@@ -147,18 +165,19 @@ namespace AIPilotTuning
                 if (Vector3.Dot(beam, ac.transform.forward) < 0f) beam = -beam;
             }
             float radial = Mathf.Abs(Vector3.Dot(toSrc.normalized, vel));
+            b.beamSource = m.GetEvasionPoint();
 
             // countermeasures
             CmStations cm = CmStations.Of(ac);
             float charge = ac.GetPowerSupply() != null ? ac.GetPowerSupply().GetCharge() : 0f;
-            bool wantEcm = false, wantChaff = false;
+            bool wantEcm = false, wantChaff = false, breaking = false;
             string why = "";
             if (cm.ecm >= 0 && charge > 0.02f && Defence.GuidanceParams(m, out RadarParams rp))
             {
                 float dist = toSrc.magnitude;
                 float sig = Defence.Signal(rp, dist, radial, ac, 0f);
                 float sigEcm = Defence.Signal(rp, dist, radial, ac, cm.jammer != null ? cm.jammer.GetMaxJammingIntensity() : 0f);
-                if (sigEcm < rp.minSignal && impact < 15f) { wantEcm = true; why = $"radial {radial:F0} m/s, signal {sig:F1} -> {sigEcm:F1} under {rp.minSignal:F1}: lock breaks"; }
+                if (sigEcm < rp.minSignal && impact < 15f) { wantEcm = true; breaking = true; why = $"radial {radial:F0} m/s, signal {sig:F1} -> {sigEcm:F1} under {rp.minSignal:F1}: lock breaks"; }
                 else if (impact < 2.5f) { wantEcm = true; why = "last-ditch burst"; }
             }
             else if (cm.ecm >= 0 && charge > 0.02f && impact < 8f && Vector3.Angle(beam, vel) < 20f)
@@ -174,14 +193,25 @@ namespace AIPilotTuning
             if (on != b.lastCm)
             {
                 b.lastCm = on;
-                Plugin.Decision(ac, on ? $"{(wantEcm ? "ECM" : "CHAFF")} ON vs {m.GetWeaponInfo().weaponName} ({impact:F1} s): {why}" : $"Countermeasures off (radial {radial:F0} m/s, {impact:F1} s)");
+                Plugin.Decision(ac, on ? $"{(wantEcm ? "ECM" : "CHAFF")} ON vs {m.GetWeaponInfo().weaponName} ({impact:F1} s, ECM charge {charge * 100f:F0}%): {why}" : $"Countermeasures off (radial {radial:F0} m/s, {impact:F1} s, ECM charge {charge * 100f:F0}%)");
             }
             Defence.ApplyCm(ac, on, idx);
 
             float w = node.preciseBeam ? (impact > 12f ? 0.6f : 1f) : (impact > 7f ? 0.3f : 1f);
             Vector3 err = F.randomErrorVector(s) * 100f / Mathf.Max(ac.skill, 0.01f) * (node.preciseBeam ? 0.25f : 1f);
             Vector3 p = Vector3.Lerp(F.destination(s).ToLocalPosition(), me + beam * 1000f + err, w);
+            // a missile steered by the site's radar loses its guidance once terrain hides us from that radar: when a hill is
+            // closer in time than the missile, go behind it instead of beaming in plain view
+            if (node.turnForCover && (src - m.transform.position).sqrMagnitude > 250000f
+                && b.Cover(-Geo.Flat(toSrc).normalized, out Vector3 cover, out float secs) && (secs <= 1.5f || secs + 2f < impact))
+            {
+                evadeDestination = (me + cover * 1000f).ToGlobalPosition();
+                b.lastImpact = impact;
+                return;
+            }
             evadeDestination = p.ToGlobalPosition();
+            b.lastImpact = impact;
+            if (breaking && node.preciseBeam && impact < 5f) Defence.Jink(s, ac, b, beam, ref evadeDestination);
         }
     }
 
@@ -197,7 +227,11 @@ namespace AIPilotTuning
             Brain b = Brain.Get(__instance);
             if (b?.node == null || !b.node.fastMissileReact) return;
             List<Missile> list = F.missileAlerts(__instance);
-            if (list.Count == 0) return;
+            if (list.Count == 0)
+            {
+                if (b.beamUntil > 0f) F.missileReactTime(__instance) = 0f; // stock would switch the jammer off every tick
+                return;
+            }
             float r = F.missileReactTime(__instance);
             if (r >= 0f) return;
             Vector3 v = Vector3.zero;
@@ -229,6 +263,32 @@ namespace AIPilotTuning
                     F.aimVelocity(__instance) = true;
                     F.aimEffort(__instance) = 1f;
                 }
+                // A radar seeker that loses us keeps looking for 2 s and picks us up again as soon as we turn off the beam,
+                // so stay side-on (and keep a working jammer on) a little longer before going back to the attack.
+                if (tuned && b.node != null && b.node.preciseBeam && ev == F.EvadeNone && b.lastEvade == F.EvadeRadar)
+                {
+                    if (b.beamUntil < 0f)
+                    {
+                        b.beamUntil = Time.timeSinceLevelLoad + 3f;
+                        Plugin.Decision(ac, "Lock broken: stay side-on for 3 s in case it picks us up again");
+                    }
+                    if (Time.timeSinceLevelLoad < b.beamUntil)
+                    {
+                        Vector3 me = ac.transform.position;
+                        Vector3 hold = Geo.Beam(b.beamSource.ToLocalPosition() - me, ac.rb.linearVelocity);
+                        if (b.node.turnForCover && b.Cover(Geo.Flat(me - b.beamSource.ToLocalPosition()).normalized, out Vector3 cover, out float secs) && secs <= 3f) hold = cover;
+                        evadeDestination = (me + hold * 1000f).ToGlobalPosition();
+                        F.targetHeight(__instance) = 10f;
+                        F.controlInputs(__instance).throttle = 1f;
+                        F.followTerrain(__instance) = true;
+                        F.aimVelocity(__instance) = true;
+                        F.aimEffort(__instance) = 1f;
+                        if (b.lastImpact < 5f) Defence.Jink(__instance, ac, b, Geo.Beam(b.beamSource.ToLocalPosition() - me, ac.rb.linearVelocity), ref evadeDestination);
+                        if (b.lastCm) Defence.ApplyCm(ac, true, CmStations.Of(ac).ecm);
+                        return;
+                    }
+                }
+                b.beamUntil = -1f;
                 if (ev != b.lastEvade)
                 {
                     if (ev == F.EvadeNone)
@@ -283,8 +343,9 @@ namespace AIPilotTuning
                 Vector3 to = m.transform.position - me;
                 float aspect = Vector3.Angle(Geo.Flat(to), Geo.Flat(ac.transform.forward));
                 Unit owner = m.owner;
-                Plugin.Decision(ac, $"MISSILE WARNING: {m.GetWeaponInfo().weaponName} ({m.GetSeekerType()}) from {(owner != null ? owner.unitName : "?")} at {to.magnitude / 1000f:F1} km, {aspect:F0} deg off our nose, {ac.radarAlt:F0} m above ground, {ac.speed * 3.6f:F0} km/h, {(F.missileReactTime(__instance) > 0f ? "already evading" : $"reaction in {-F.missileReactTime(__instance):F1} s")}{FlareNote(ac)}");
+                Plugin.Decision(ac, $"MISSILE WARNING: {m.GetWeaponInfo().weaponName} ({m.GetSeekerType()}) from {(owner != null ? owner.unitName : "?")} at {to.magnitude / 1000f:F1} km, {aspect:F0} deg off our nose, {ac.radarAlt:F0} m above ground, {ac.speed * 3.6f:F0} km/h, {(F.missileReactTime(__instance) > 0f ? "already evading" : $"reaction in {-F.missileReactTime(__instance):F1} s")}{FlareNote(ac)}{(ac.GetPowerSupply() != null ? $", ECM charge {ac.GetPowerSupply().GetCharge() * 100f:F0}%" : "")}");
                 if (!tuned) return;
+                Heat.AddFrom(ac.NetworkHQ, owner, me, 0.25f, 2000f);
                 if (owner != null && !(owner is Aircraft))
                 {
                     b.rwr[owner] = new KeyValuePair<Vector3, float>(Geo.Flat(to).normalized, Time.timeSinceLevelLoad);

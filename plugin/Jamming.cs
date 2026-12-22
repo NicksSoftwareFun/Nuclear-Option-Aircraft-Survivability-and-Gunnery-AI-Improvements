@@ -144,6 +144,9 @@ namespace AIPilotTuning
                     friends++;
             if (friends > 0) { s += 4f * Mathf.Min(friends, 3); if (why == "in pod range") why = $"can see {friends} friendly aircraft"; }
             if (Tolerance(u) > 0.55f) s *= 1.2f;
+            // warships (Shard, Argus) killed 31 of 84 aircraft in the 0.8.20 match; their radar
+            // guides every RAM-45 they fire. Medusas take that workload: a ship radar with friends in its reach comes first.
+            if (u is Ship && friends > 0) { s *= 2f; why = $"warship radar over {friends} friendly aircraft"; }
             return s;
         }
 

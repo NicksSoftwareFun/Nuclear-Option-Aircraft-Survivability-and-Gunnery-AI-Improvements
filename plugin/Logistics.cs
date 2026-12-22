@@ -213,7 +213,7 @@ namespace AIPilotTuning
                     Vector3 beam = Vector3.Cross(Vector3.up, Geo.Flat(ep - Me).normalized);
                     if (Vector3.Dot(beam, ac.transform.forward) < 0f) beam = -beam;
                     dest = Me + beam * 5000f;
-                    alt = helo ? 5f : Mathf.Max(ac.GetAircraftParameters().minimumRadarAlt, 60f);
+                    alt = helo ? Departure.Low(ac, 5f) : Mathf.Max(ac.GetAircraftParameters().minimumRadarAlt, 60f);
                     Countermeasures(m, beam);
                     if (helo && ac.IsAutoHoverEnabled()) ac.GetControlsFilter().SetAutoHover(false);
                 }
@@ -225,7 +225,7 @@ namespace AIPilotTuning
                 Vector3 beam = Vector3.Cross(Vector3.up, lockDir);
                 if (Vector3.Dot(beam, ac.transform.forward) < 0f) beam = -beam;
                 dest = Me + beam * 4000f;
-                alt = helo ? 5f : Mathf.Max(ac.GetAircraftParameters().minimumRadarAlt, 60f);
+                alt = helo ? Departure.Low(ac, 5f) : Mathf.Max(ac.GetAircraftParameters().minimumRadarAlt, 60f);
             }
 
             // transit: route around known air defence, helicopters low
@@ -241,7 +241,7 @@ namespace AIPilotTuning
                     routeDir = r;
                 }
                 dest = Me + routeDir * (helo ? 3000f : 8000f);
-                if (helo) alt = Mathf.Min(stockAlt, 30f);
+                if (helo) alt = Departure.Low(ac, Mathf.Min(stockAlt, 30f));
             }
 
             if (dest != null)

@@ -27,6 +27,8 @@ namespace AIPilotTuning
         internal static readonly AccessTools.FieldRef<PilotBaseState, Missile> reactingToMissiles = AccessTools.FieldRefAccess<PilotBaseState, Missile>("reactingToMissiles");
         private static readonly FieldInfo modeField = AccessTools.Field(typeof(AIHeloCombatState), "combatMode");
         internal static int Mode(AIHeloCombatState s) => (int)modeField.GetValue(s);
+        private static readonly MethodInfo setModeM = AccessTools.Method(typeof(AIHeloCombatState), "SetCombatMode");
+        internal static void SetStockMode(AIHeloCombatState s, int m) => setModeM.Invoke(s, new object[] { Enum.ToObject(modeField.FieldType, m) });
         // CombatMode enum order in the stock helicopter AI
         internal const int FlyingToTarget = 0, Evading = 1, BreakOff = 2, NoTarget = 3, Bombing = 4, Gunship = 5, UsingMissiles = 6, Boresight = 7;
         internal static readonly string[] ModeNames = { "Flying to target", "Evading missiles", "Breaking off", "No target", "Bombing", "Gunship", "Using missiles", "Gun run" };
@@ -143,7 +145,7 @@ namespace AIPilotTuning
         }
 
         /// The ground or ship launcher that just fired at us is inside the range of something we carry: make it the target.
-        internal void ShootBack(Unit owner, Missile m)
+        internal void ShootBack(Unit owner, Missile m, WeaponInfo gun = null)
         {
             if (node == null || owner == null || owner.disabled || owner is Aircraft || HQ == null) return;
             if (!HQ.TryGetKnownPosition(owner, out GlobalPosition gp) || !HQ.IsTargetPositionAccurate(owner, 100f)) return;
@@ -182,10 +184,181 @@ namespace AIPilotTuning
             if (mode == HMode.Escort || mode == HMode.Recon || mode == HMode.Avoid) SetMode(HMode.None, null);
             if (Now - shootLog < 10f) return;
             shootLog = Now;
-            Plugin.Decision(ac, $"SHOOT BACK: {owner.unitName} fired {m?.GetWeaponInfo()?.weaponName} at us from {d / 1000f:F1} km, inside our {best.WeaponInfo.weaponName} range ({best.WeaponInfo.targetRequirements.maxRange / 1000f:F1} km) -> it is the target now");
+            Plugin.Decision(ac, $"SHOOT BACK: {owner.unitName} {(m != null ? "fired " + m.GetWeaponInfo()?.weaponName : "is shooting its " + gun?.weaponName)} at us from {d / 1000f:F1} km, inside our {best.WeaponInfo.weaponName} range ({best.WeaponInfo.targetRequirements.maxRange / 1000f:F1} km) -> it is the target now");
         }
         internal Action<Aircraft.OnRadarWarning> rwrHandler;
         internal Aircraft rwrAircraft;
+
+        private float gunWarnAt = -100f, seenAt = -100f, seenSince = -100f;
+        private Unit seenGunner;
+
+        /// Gunfire aimed at us (0.8.19): shoot back at a ground or ship gunner we can reach, like a missile launcher.
+        internal void OnGunfire(Unit shooter, WeaponInfo wi)
+        {
+            if (node == null || shooter == null) return;
+            if (shooter != seenGunner || Now - seenAt > 1.5f)
+            {
+                if (!Geo.Los(shooter.transform.position + Vector3.up * 3f, Me)) return;
+                seenGunner = shooter; seenSince = Now;
+            }
+            seenAt = Now;
+            if (Now - seenSince < 1.2f || Now - gunWarnAt < 3f) return;
+            gunWarnAt = Now;
+            float d = Vector3.Distance(shooter.transform.position, Me);
+            Plugin.Decision(ac, $"UNDER GUNFIRE: {shooter.unitName} {wi?.weaponName} from {d / 1000f:F1} km");
+            if (!(shooter is Aircraft)) ShootBack(shooter, null, wi);
+        }
+
+        private float missilesFirstLog = -100f, unmaskSeenAt = -100f, holdLog = -100f;
+
+        /// a Chicane unmasked at 5.9 km and hung in view for ~50 s before it fired. Once we can see the
+        /// target the stock shot needs the nose inside 25 deg (then the missile's alignment), the range inside the
+        /// missile's limits and our track within 500 m of the target. Log which one is missing, point the nose,
+        /// and if nothing comes of it in 12 s drop back behind cover and come up somewhere else.
+        private float unmaskHeight, blindLog = -100f, aimLog = -100f;
+
+        /// the unmasked Chicane could not fire because it was pitched nose down to fly somewhere. Stock only
+        /// enters its missile mode (which points the nose at the target) once the nose is already within 25 deg. When
+        /// unmasked with a view and the target in range, go straight to that mode so it brings the nose up and on.
+        internal void AimOnUnmask()
+        {
+            if ((mode != HMode.Unmask && mode != HMode.None) || !H.lineOfSight(s)) return;
+            Unit t = H.currentTarget(s);
+            WeaponInfo w = ac.weaponManager.currentWeaponStation?.WeaponInfo;
+            if (t == null || t.disabled || w == null || w.gun || w.bomb || !w.missile || !Brain.SurfaceAttack(t, w)) return;
+            if (H.Mode(s) != H.FlyingToTarget) return;
+            float d = H.targetDist(s);
+            if (d <= w.targetRequirements.minRange || d >= w.targetRequirements.maxRange) return;
+            H.SetStockMode(s, H.UsingMissiles);
+            if (Now - aimLog < 10f) return;
+            aimLog = Now;
+            Plugin.Decision(ac, $"UNMASKED with a view of {t.unitName} at {d / 1000f:F1} km, nose {H.targetAngle(s):F0} deg off -> stop, nose on, fire {w.weaponName}");
+        }
+
+        private void HoldingFire(Unit t, WeaponInfo w, float d)
+        {
+            if (!H.lineOfSight(s))
+            {
+                unmaskSeenAt = -100f;
+                if (Now - blindLog >= 5f) { blindLog = Now; Plugin.Decision(ac, $"UNMASKING on {t.unitName} at {d / 1000f:F1} km: {ac.radarAlt:F0} m above ground, no view yet"); }
+                if (Now - modeSince < 15f) return;
+                sideDir = Vector3.Cross(Vector3.up, Geo.Flat(ac.transform.forward).normalized) * (UnityEngine.Random.value < 0.5f ? 1f : -1f);
+                SetMode(HMode.Remask, $"UNMASK on {t.unitName}: no view after 15 s at {ac.radarAlt:F0} m -> REMASK, slide sideways, try another spot");
+                return;
+            }
+            if (unmaskSeenAt < 0f) unmaskSeenAt = Now;
+            float held = Now - unmaskSeenAt;
+            if (held < 3f) return;
+            if (Now - holdLog >= 4f)
+            {
+                holdLog = Now;
+                bool track = HQ.TryGetKnownPosition(t, out GlobalPosition kp) && FastMath.InRange(kp, t.GlobalPosition(), 500f);
+                float ang = H.targetAngle(s);
+                string why = !track ? "our track on it is stale (over 500 m off)"
+                    : ang >= 25f ? $"nose {ang:F0} deg off it"
+                    : d <= w.targetRequirements.minRange ? $"inside minimum range ({w.targetRequirements.minRange / 1000f:F1} km)"
+                    : d >= w.targetRequirements.maxRange ? $"outside range ({w.targetRequirements.maxRange / 1000f:F1} km)"
+                    : $"nose {ang:F0} deg off, needs {w.targetRequirements.minAlignment:F0}";
+                Plugin.Decision(ac, $"UNMASKED {held:F0} s on {t.unitName} at {d / 1000f:F1} km, no shot yet: {why}");
+            }
+            if (held < 12f) return;
+            unmaskSeenAt = -100f;
+            sideDir = Vector3.Cross(Vector3.up, Geo.Flat(ac.transform.forward).normalized) * (UnityEngine.Random.value < 0.5f ? 1f : -1f);
+            SetMode(HMode.Remask, $"UNMASK on {t.unitName} gave no shot in 12 s -> REMASK, slide sideways, try again");
+        }
+
+        /// the Chicane's 25 mm flex pods are small turrets (+-10 deg, 20 down, 5 up) that aim only at the
+        /// weapon manager's target list. In a gun run make sure that list holds exactly the pilot's target, or the
+        /// pods hold an old angle / track another unit and the streams cross just off the nose.
+        internal void SyncGunPods()
+        {
+            if (H.Mode(s) != H.Boresight) return;
+            Unit t = H.currentTarget(s);
+            WeaponStation st = ac.weaponManager.currentWeaponStation;
+            if (t == null || st == null || !st.HasTurret()) return;
+            var list = ac.weaponManager.GetTargetList();
+            if (list.Count == 1 && list[0] == t) return;
+            ac.weaponManager.ClearTargetList();
+            ac.weaponManager.AddTargetList(t);
+            Plugin.Decision(ac, $"GUN RUN: pods were aimed at {(list.Count == 0 ? "nothing" : "another target")} -> {t.unitName}");
+        }
+
+        /// Chicanes picked the chin gun for a target, went into the stock gunship orbit with
+        /// missiles still on the rails and died circling it. While a missile that can hurt the target is left, use it
+        /// (masked approach, unmask, fire, remask); the gun orbit only once they are gone.
+        internal void MissilesFirst()
+        {
+            if (node == null) return;
+            Unit t = H.currentTarget(s);
+            WeaponStation cur = ac.weaponManager.currentWeaponStation;
+            if (t == null || t.disabled || cur?.WeaponInfo == null || !cur.WeaponInfo.gun) return;
+            bool air = t is Aircraft;
+            WeaponStation best = null; float bestEff = 0.1f;
+            foreach (WeaponStation ws in ac.weaponStations)
+            {
+                WeaponInfo wi = ws?.WeaponInfo;
+                if (wi == null || ws == cur || ws.Ammo <= 0 || wi.gun || wi.bomb || wi.jammer || wi.troops || ws.Cargo) continue;
+                float eff = air ? wi.effectiveness.antiAir : Mathf.Max(wi.effectiveness.antiSurface, wi.effectiveness.antiRadar);
+                if (eff > bestEff) { best = ws; bestEff = eff; }
+            }
+            if (best == null) return;
+            ac.weaponManager.currentWeaponStation = best;
+            H.currentWeaponInfo(s) = best.WeaponInfo;
+            if (!ac.weaponManager.GetTargetList().Contains(t)) ac.weaponManager.AddTargetList(t);
+            if (Now - missilesFirstLog < 10f) return;
+            missilesFirstLog = Now;
+            Plugin.Decision(ac, $"MISSILES FIRST: {best.Ammo} x {best.WeaponInfo.weaponName} left for {t.unitName} -> missiles, not the {cur.WeaponInfo.weaponName} orbit");
+        }
+
+        private static readonly AccessTools.FieldRef<AIHeloCombatState, float> gunshipTime = AccessTools.FieldRefAccess<AIHeloCombatState, float>("gunshipTime");
+        private Vector3 passDir;
+        private bool passing;
+        private float passLog = -100f;
+
+        /// the stock gunship orbit (Tarantula 76 mm, side-firing guns) shrinks 5 m every second
+        /// with no floor, so the bank keeps steepening and the target slides out of the gun's arc; and a banked turn swings
+        /// the gun off the target anyway. Hold the orbit at 8 km or 40% of the gun's reach (outside the target's air defence), and whenever the target is in
+        /// view and on the gun's side, roll out and fly a straight firing pass along the tangent until it leaves the arc.
+        private bool GunshipPass()
+        {
+            WeaponStation st = ac.weaponManager.currentWeaponStation;
+            WeaponInfo w = st?.WeaponInfo;
+            Unit t = H.currentTarget(s);
+            if (w == null || t == null || t.disabled) { passing = false; return false; }
+            float reach = w.targetRequirements.maxRange;
+            // orbit radius: close enough that the shell's flight is short (the 76 mm lists 25 km but the 0.8.29 Tarantula
+            // orbited 13-14 km out and fired nothing), but outside the target's own air defence reach
+            float wantR = Mathf.Max(Memory.SurfaceRange(t) * 1.15f, Mathf.Min(0.4f * reach, 8000f));
+            float maxT = Mathf.Max(0f, (0.66f * reach - wantR) / 5f);
+            gunshipTime(s) = maxT; // fixed radius, not the stock 5 m/s shrink (from 16.5 km that took 28 min)
+            if (!st.GetFiringConeDirection(out Vector3 cone, out float coneAng)) { passing = false; return false; }
+            if (!HQ.TryGetKnownPosition(t, out GlobalPosition gp)) { passing = false; return false; }
+            Vector3 tp = gp.ToLocalPosition();
+            Vector3 to = Geo.Flat(tp - Me);
+            float d = to.magnitude;
+            // gun's side in level flight: the cone direction flattened, relative to the nose
+            float sideDot = Vector3.Dot(Geo.Flat(cone).normalized, ac.transform.right);
+            if (Mathf.Abs(sideDot) < 0.5f) { passing = false; return false; } // chin / forward guns: stock orbit is fine
+            float side = sideDot >= 0f ? 1f : -1f;
+            Vector3 fwd = Geo.Flat(ac.transform.forward).normalized;
+            Vector3 gunLevel = Vector3.Cross(Vector3.up, fwd) * side;
+            float off = Vector3.Angle(gunLevel, to);
+            bool inArc = H.lineOfSight(s) && d < reach * 0.95f && d > reach * 0.25f && off < Mathf.Max(coneAng, 10f) * 0.8f;
+            if (inArc && !passing)
+            {
+                passing = true;
+                passDir = fwd;
+                if (Now - passLog > 15f)
+                {
+                    passLog = Now;
+                    Plugin.Decision(ac, $"GUN PASS: {t.unitName} in view {d / 1000f:F1} km off our {(side > 0f ? "right" : "left")} side, {off:F0} deg off the gun line -> roll wings level, fly straight while the {w.weaponName} bears");
+                }
+            }
+            else if (passing && !inArc) passing = false;
+            if (!passing) return false;
+            H.destination(s) = (Me + passDir * 8000f).ToGlobalPosition();
+            return true;
+        }
 
         private HeloBrain(AIHeloCombatState s) { this.s = s; }
 
@@ -194,7 +367,7 @@ namespace AIPilotTuning
         private void SetMode(HMode m, string why)
         {
             if (mode == m && why == null) return;
-            if (mode != m) { mode = m; modeSince = Now; }
+            if (mode != m) { mode = m; modeSince = Now; if (m == HMode.Unmask) { unmaskHeight = H.desiredHeight(s); unmaskSeenAt = -100f; } }
             if (why != null) Plugin.Decision(ac, why);
         }
 
@@ -300,8 +473,10 @@ namespace AIPilotTuning
                 {
                     if (mode != HMode.Unmask)
                         SetMode(HMode.Unmask, $"UNMASK on {t.unitName} at {d / 1000f:F1} km: rise until we see it, fire {w.weaponName}");
+                    else HoldingFire(t, w, d);
                 }
                 else if (mode == HMode.Approach || mode == HMode.Remask) SetMode(HMode.None, null);
+                else if (mode == HMode.Unmask) HoldingFire(t, w, d);
                 return;
             }
             if (mode == HMode.Approach || mode == HMode.Unmask || mode == HMode.Remask) SetMode(HMode.None, null);
@@ -362,33 +537,43 @@ namespace AIPilotTuning
             return true;
         }
 
+        /// Send an Eyeball down the bearing of g when it is in reach and no known air defence sees us. True while steering for it.
+        private bool HeloScout(Vector3 g, string where, out Vector3 dest)
+        {
+            dest = Vector3.zero;
+            if (Now - lastEyeball <= node.eyeballInterval) return false;
+            if (eyeball == null || eyeball.Ammo <= 0)
+            {
+                eyeball = null;
+                foreach (WeaponStation ws in ac.weaponStations)
+                    if (ws != null && ws.Ammo > 0 && Brain.IsScanner(ws.WeaponInfo)) { eyeball = ws; break; }
+                if (eyeball == null) { lastEyeball = Now; return false; }
+            }
+            float d = Geo.FlatDist(g, Me);
+            WeaponInfo wi = eyeball.WeaponInfo;
+            if (d >= wi.targetRequirements.maxRange * Scout.Reach || d <= wi.targetRequirements.minRange * 2f || InEnvelope(Me, 1f, null) != null) return false;
+            Vector3 to = Geo.Flat(g - Me).normalized;
+            if (Vector3.Angle(to, Geo.Flat(ac.transform.forward)) < 4f)
+            {
+                if (Scout.Launch(ac, eyeball, g, where)) { lastEyeball = Now; eyeballFlare = -100f; }
+                else if (eyeball.Ready())
+                {
+                    // helicopters fly nose-down: slow down to bring the nose up for the launch (give up after 10 s)
+                    if (eyeballFlare < 0f) eyeballFlare = Now;
+                    if (Now - eyeballFlare < 10f) { dest = Me + to * 40f; return true; }
+                    lastEyeball = Now - node.eyeballInterval + 15f; eyeballFlare = -100f;
+                }
+            }
+            dest = Me + to * 3000f;
+            return true;
+        }
+
         private Vector3 RunRecon()
         {
             Vector3 g = reconGoalG.ToLocalPosition();
             bool locked = Now < lockUntil + 4f;
             H.desiredHeight(s) = locked ? 10f : 60f;
-            WeaponStation eb = eyeball;
-            if (eb != null && eb.Ammo > 0 && Now - lastEyeball > node.eyeballInterval)
-            {
-                float d = Geo.FlatDist(g, Me);
-                WeaponInfo wi = eb.WeaponInfo;
-                if (d < wi.targetRequirements.maxRange * 1.3f && d > wi.targetRequirements.minRange * 2f && InEnvelope(Me, 1f, null) == null)
-                {
-                    float off = Vector3.Angle(Geo.Flat(g - Me), Geo.Flat(ac.transform.forward));
-                    if (off < 4f)
-                    {
-                        if (Scout.Launch(ac, eb, g, $"toward {reconName}")) { lastEyeball = Now; eyeballFlare = -100f; }
-                        else if (!Scout.NoseUp(ac))
-                        {
-                            // helicopters fly nose-down: slow down to bring the nose level for the launch (give up after 10 s)
-                            if (eyeballFlare < 0f) eyeballFlare = Now;
-                            if (Now - eyeballFlare < 10f) return Me + Geo.Flat(g - Me).normalized * 40f;
-                            lastEyeball = Now - node.eyeballInterval + 15f; eyeballFlare = -100f;
-                        }
-                    }
-                    return Me + Geo.Flat(g - Me).normalized * 3000f;
-                }
-            }
+            if (HeloScout(g, $"toward {reconName}", out Vector3 sd)) return sd;
             Vector3 p = legs.Count > 0 ? legs[Mathf.Min(leg, legs.Count - 1)].ToLocalPosition() : g;
             return Me + Route(p, null) * 3000f;
         }
@@ -435,7 +620,9 @@ namespace AIPilotTuning
         // ------------------------------------------------------------------ every physics step (instead of the stock mode)
         internal bool Run()
         {
-            if (mode == HMode.None || ac == null) return false;
+            if (ac == null) return false;
+            if (H.Mode(s) == H.Gunship && node != null && GunshipPass()) return true;
+            if (mode == HMode.None) return false;
             int sm = H.Mode(s);
             if (sm == H.UsingMissiles || sm == H.Bombing || sm == H.Gunship || sm == H.Boresight || sm == H.BreakOff) return false;
             Unit t = H.currentTarget(s);
@@ -444,17 +631,23 @@ namespace AIPilotTuning
             {
                 case HMode.Approach:
                     if (t == null || !HQ.TryGetKnownPosition(t, out GlobalPosition ap)) return false;
-                    dest = Me + Route(ap.ToLocalPosition(), t) * 3000f;
-                    H.desiredHeight(s) = NoeHeight;
+                    if (!HeloScout(ap.ToLocalPosition(), $"ahead of our attack on {t.unitName}", out dest)) dest = Me + Route(ap.ToLocalPosition(), t) * 3000f;
+                    H.desiredHeight(s) = Departure.Low(ac, NoeHeight);
                     break;
                 case HMode.Unmask:
-                    if (t == null || !HQ.TryGetKnownPosition(t, out GlobalPosition kp)) return false;
-                    dest = kp.ToLocalPosition();
-                    if (!H.lineOfSight(s)) H.desiredHeight(s) = Mathf.Min(H.desiredHeight(s) + 15f * Time.fixedDeltaTime, 250f);
-                    break;
+                    {
+                        if (t == null || !HQ.TryGetKnownPosition(t, out GlobalPosition kp)) return false;
+                        // 0.8.22: rise nearly in place (creep 300 m toward it) instead of flying at it blind, and hold our
+                        // own height: the stock altitude logic caps its height at 100 m once a second and drops 20 m when it sees
+                        Vector3 kpos = kp.ToLocalPosition();
+                        if (!H.lineOfSight(s)) unmaskHeight = Mathf.Min(unmaskHeight + 15f * Time.fixedDeltaTime, 250f);
+                        H.desiredHeight(s) = unmaskHeight;
+                        dest = Vector3.Distance(kpos, Me) > 600f ? Me + Geo.Flat(kpos - Me).normalized * 300f : kpos;
+                        break;
+                    }
                 case HMode.Remask:
                     dest = Me + sideDir * 2000f;
-                    H.desiredHeight(s) = NoeHeight;
+                    H.desiredHeight(s) = Departure.Low(ac, NoeHeight);
                     break;
                 case HMode.Avoid:
                     {
@@ -462,7 +655,7 @@ namespace AIPilotTuning
                         foreach (var kv in rwr)
                             if (Now - kv.Value.Value < 6f) { v = Vector3.Cross(Vector3.up, kv.Value.Key); if (Vector3.Dot(v, ac.transform.forward) < 0f) v = -v; break; }
                         dest = Me + v * 3000f;
-                        H.desiredHeight(s) = 20f;
+                        H.desiredHeight(s) = Departure.Low(ac, 20f);
                         break;
                     }
                 case HMode.Recon:
@@ -476,7 +669,7 @@ namespace AIPilotTuning
                         float r = EscortRadius * 0.7f;
                         if (d < r * 1.3f) g = g + Vector3.Cross(Vector3.up, Geo.Flat(g - Me).normalized) * r;
                         dest = Me + Route(g, null) * Mathf.Min(3000f, Mathf.Max(d, 800f));
-                        H.desiredHeight(s) = NoeHeight;
+                        H.desiredHeight(s) = Departure.Low(ac, NoeHeight);
                         break;
                     }
                 default: return false;
@@ -507,6 +700,7 @@ namespace AIPilotTuning
             {
                 Aircraft ac = H.aircraft(__instance);
                 if (ac == null || !Plugin.Active(ac)) return;
+                HeloBrain.Get(__instance).MissilesFirst();
                 if (H.reactingToMissiles(__instance) == null || H.missileReactTime(__instance) > 0f) return;
                 if (HeloBrain.Get(__instance).FightThrough()) H.reactingToMissiles(__instance) = null;
             }
@@ -522,6 +716,8 @@ namespace AIPilotTuning
                 HeloBrain b = HeloBrain.Get(__instance);
                 if (!Plugin.Active(ac)) { b.LogMode(); return; }
                 b.Tick1s();
+                b.SyncGunPods();
+                b.AimOnUnmask();
             }
             catch (Exception e) { Plugin.Warn("Helo.ChooseCombatMode", e); }
         }

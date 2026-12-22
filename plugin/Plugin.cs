@@ -15,7 +15,7 @@ namespace AIPilotTuning
     {
         public const string Guid = "nick.nuclearoption.aipilottuning";
         public const string Name = "Aircraft Survivability and Gunnery AI Improvements";
-        public const string Version = "0.8.4";
+        public const string Version = "0.8.33";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -36,11 +36,20 @@ namespace AIPilotTuning
             logFile = Path.Combine(Paths.BepInExRootPath, "AIPilotTuning.log");
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
             Write($"===== {Name} {Version} loaded (improved AI pilots {(Enabled.Value ? "ON" : "OFF")}) =====");
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (sc, mode) =>
-            {
-                Memory.ClearScene();
-                Write($"=== scene {sc.name} loaded ===");
-            };
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene sc, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            Memory.ClearScene();
+            Write($"=== scene {sc.name} loaded ===");
+        }
+
+        /// Leaves nothing behind when a newer build replaces this one in a running game.
+        private void OnDestroy()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+            new Harmony(Guid).UnpatchSelf();
         }
 
         private void Update() => Window.Update();

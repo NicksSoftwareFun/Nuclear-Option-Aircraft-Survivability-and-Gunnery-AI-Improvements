@@ -148,7 +148,7 @@ namespace AIPilotTuning
             Aircraft ac = F.aircraft(__instance);
             if (ac == null) return;
             Brain b = Brain.Get(__instance);
-            if (b != null) b.mode = TMode.None;
+            if (b != null) { b.mode = TMode.None; b.inCombat = false; }
             Plugin.Decision(ac, "Leaving combat (landing, transport or parked)");
         }
     }
@@ -183,9 +183,31 @@ namespace AIPilotTuning
                 float vy = ac.rb != null ? ac.rb.linearVelocity.y : 0f;
                 float pitch = Mathf.Asin(Mathf.Clamp(ac.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
                 string ground = who == "unknown" && ac.radarAlt < 10f ? " (no damage credit, near the ground: flew into terrain)" : "";
+                // a friendly lost here: the rest of the side keeps away for a few minutes (terrain crashes excepted)
+                if (ground.Length == 0)
+                {
+                    Unit top = null;
+                    if (c != null && c.Count > 0 && UnitRegistry.TryGetPersistentUnit(c.OrderByDescending(kv => kv.Value).First().Key, out PersistentUnit tpu) && tpu != null)
+                        top = tpu.unit;
+                    // an identified killer on the map is where the danger is, not where the aircraft fell
+                    Heat.AddFrom(ac.NetworkHQ, top, ac.transform.position, 1.5f, 3000f);
+                }
                 Plugin.Decision(ac, $"SHOT DOWN ({cause}): damage from {who}{ground}, {ac.radarAlt:F0} m above ground, {ac.speed * 3.6f:F0} km/h, climb {vy:F0} m/s, pitch {pitch:F0} deg");
             }
             catch (System.Exception e) { Plugin.Write("kill log failed: " + e.Message); }
+        }
+    }
+
+    /// Bank limit for the plugin's low egress/reposition turns (Brain.BankGuard).
+    [HarmonyPatch(typeof(AutopilotPlane), nameof(AutopilotPlane.AutoAim), new[] { typeof(GlobalPosition), typeof(bool), typeof(bool), typeof(bool), typeof(float), typeof(float), typeof(bool), typeof(float), typeof(Vector3) })]
+    internal static class AutopilotPlane_AutoAim
+    {
+        private static void Prefix(AutopilotPlane __instance, ref float bankAllowed)
+        {
+            Brain b = Brain.Of(__instance.aircraft);
+            if (b == null) return;
+            float cap = b.CurrentBankCap();
+            if (cap < bankAllowed) bankAllowed = cap;
         }
     }
 }

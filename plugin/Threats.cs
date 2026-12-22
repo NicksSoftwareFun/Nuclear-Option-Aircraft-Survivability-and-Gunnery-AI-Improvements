@@ -16,6 +16,8 @@ namespace AIPilotTuning
         public float range;
         public bool live;
         public bool fighter;
+        /// Dedicated gun air defence (Anvil, AeroSentry): no missile to beam or flare, only distance beats it.
+        public bool gunAA;
     }
 
     internal static class Memory
@@ -48,7 +50,7 @@ namespace AIPilotTuning
             foreach (var kv in hq.trackingDatabase)
             {
                 if (!kv.Value.TryGetUnit(out Unit u) || u == null || u.disabled || u is Missile || u.NetworkHQ == null || u.NetworkHQ == hq) continue;
-                if (u.definition == null || u.definition.roleIdentity.antiAir < 0.3f) continue;
+                if (u.definition == null || (u.definition.roleIdentity.antiAir < 0.3f && !(u is Ship))) continue; // 0.8.29: a Medusa held station inside a Shard's reach
                 float range;
                 bool fighter = u is Aircraft;
                 if (fighter)
@@ -70,7 +72,8 @@ namespace AIPilotTuning
                     gpos = kv.Value.lastKnownPosition,
                     range = Mathf.Min(range, 60000f),
                     live = hq.IsTargetPositionAccurate(u, 1000f),
-                    fighter = fighter
+                    fighter = fighter,
+                    gunAA = !fighter && GunAA(u)
                 });
             }
             threatCache[hq] = new KeyValuePair<float, List<Threat>>(now, list);
@@ -94,6 +97,20 @@ namespace AIPilotTuning
         /// IFVs, APCs, tanks: guns built for ground targets that can still hit a low, close aircraft. Not air
         /// defence to plan around or egress from beyond this distance.
         internal const float MinorAaRing = 2000f;
+        internal static bool GunAA(Unit u)
+        {
+            if (u.definition == null || u.definition.roleIdentity.antiAir < 0.5f) return false;
+            bool gun = false;
+            foreach (WeaponStation ws in u.weaponStations)
+            {
+                WeaponInfo wi = ws?.WeaponInfo;
+                if (wi == null || wi.effectiveness.antiAir == 0f) continue;
+                if (wi.missile) return false;
+                if (wi.gun) gun = true;
+            }
+            return gun;
+        }
+
         internal static float SurfaceRange(Unit u)
         {
             float r = 0f;
@@ -284,6 +301,47 @@ namespace AIPilotTuning
         }
     }
 
+    // AGM-48s thrown at ships got their carriers killed 12-15 km out (Shard RAM-45 reach 15 km,
+    // AGM-48 8-10 km). Ships are for weapons that reach them from outside their missiles (AGM-99 and other standoff
+    // weapons) or that kill their radar (ARAD): those score up, a weapon the ship out-ranges scores well down.
+    internal static class ShipTargeting
+    {
+        internal static float Weight(WeaponInfo wi, Unit u)
+        {
+            if (wi == null || wi.gun || wi.jammer) return 1f;
+            // anti-ship missiles (AGM-99: sea-skimmer, 100 km, target below 50 m): ships, buildings and static air defence
+            // emplacements only, not vehicles. 0.8.29: a Medusa fired its AGM-99s at a Boltstrike.
+            bool antiShip = wi.missile && wi.targetRequirements.maxAltitude > 0f && wi.targetRequirements.maxAltitude <= 60f
+                            && wi.targetRequirements.maxRange >= 50000f && wi.effectiveness.antiRadar < 0.5f;
+            if (u is Building) return 1f;
+            if (!(u is Ship)) return antiShip ? 0.02f : 1f;
+            float shipReach = Memory.SurfaceRange(u);
+            if (shipReach <= 0f) return 1f;
+            if (wi.effectiveness.antiRadar >= 0.5f) return 3f;
+            float reach = wi.targetRequirements.maxRange;
+            if (reach >= shipReach * 0.95f) return 3f;
+            return 0.2f;
+        }
+    }
+
+    // a Brawler with 4 heavy bombs hunted a Boltstrike across the map over factories it could
+    // have levelled. Heavy bombs (GBM/PAB-500 class, Augers) belong on structures: factories, munition stores, hangars.
+    // A building scores up with a bomb, more the closer it is; a radar SAM scores well down for a bomb-only pass.
+    internal static class BombTargeting
+    {
+        internal static float Weight(Aircraft ac, WeaponInfo wi, Unit u)
+        {
+            if (wi == null || !wi.bomb || u == null) return 1f;
+            if (u is Building)
+            {
+                float d = Vector3.Distance(ac.transform.position, u.transform.position);
+                return d < 5000f ? 8f : d < 10000f ? 4f : d < 25000f ? 2.5f : 1.5f; // right below us beats even a hunted SAM (x6)
+            }
+            if (Memory.SurfaceRange(u) > Memory.MinorAaRing) return 0.3f;
+            return 1f;
+        }
+    }
+
     // Target priority: units that keep intercepting our munitions, and the air defence this pilot must deal with.
     [HarmonyPatch(typeof(CombatAI), nameof(CombatAI.AnalyzeTarget))]
     internal static class CombatAI_AnalyzeTarget
@@ -300,6 +358,8 @@ namespace AIPilotTuning
             if (b != null && b.Skipped(u)) p *= 0.02f;
             p *= HeloBrain.EscortWeight(ac, trackingInfo);
             p *= Guns.Weight(ac, weaponStation, u);
+            p *= ShipTargeting.Weight(weaponStation?.WeaponInfo, u);
+            p *= BombTargeting.Weight(ac, weaponStation?.WeaponInfo, u);
             // the site that just fired at us and that we can reach: shoot back (overrides the escort radius)
             if ((b != null && b.shootBackTarget == u && Time.timeSinceLevelLoad < b.shootBackUntil) || HeloBrain.IsShooter(ac, u)) p = Mathf.Max(p, 1f) * 6f;
             if (p != 1f) __result = new OpportunityThreat(__result.opportunity * p, __result.threat);

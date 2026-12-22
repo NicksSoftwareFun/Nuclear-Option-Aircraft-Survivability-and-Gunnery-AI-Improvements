@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// Air-to-air, from the simulation: shots inside an aspect-based no-escape range instead of at maximum range,
+    /// Air-to-air: shots inside an aspect-based no-escape range instead of at maximum range,
     /// crank after an air-to-air shot so the enemy's reply has to fly further, and self-defence shots at enemy
     /// fighters our side tracks while we are busy with something else (0.8x range, at most 2 in flight, 6 s apart).
     internal partial class Brain
@@ -52,9 +52,37 @@ namespace AIPilotTuning
         private float airHuntAt = -100f;
 
         /// Bombs gone but air-to-air missiles left and an enemy aircraft close by: stay and fight it.
+        internal int airHuntFails;
+        private int huntAmmo = -1;
+        private bool huntGaveUp;
+
+        private int AamAmmo()
+        {
+            int n = 0;
+            foreach (WeaponStation ws in ac.weaponStations)
+                if (ws?.WeaponInfo != null && ws.WeaponInfo.missile && ws.WeaponInfo.effectiveness.antiAir >= 0.5f) n += ws.Ammo;
+            return n;
+        }
+
+        /// Counts one more air hunt; true once two in a row ended with no air-to-air missile fired.
+        internal bool HuntSpent()
+        {
+            int ammo = AamAmmo();
+            if (huntAmmo >= 0 && ammo >= huntAmmo) airHuntFails++; else airHuntFails = 0;
+            huntAmmo = ammo;
+            return airHuntFails >= 2;
+        }
+
         private bool TryAirHunt(string why)
         {
             if (Now - airHuntAt < 20f || !AirTargetNear(ac, out Unit u, out float d, out WeaponStation aam)) return false;
+            // 0.8.17: a Hammerhead went home -> AIR hunt -> broke off from a SAM -> home 16 times in 40 min without a shot.
+            // Two hunts with no missile fired in between and we go home for good.
+            if (HuntSpent())
+            {
+                if (!huntGaveUp) { huntGaveUp = true; Plugin.Decision(ac, $"{why}; {u.unitName} {d / 1000f:F1} km away but two air hunts came to nothing -> going home for good"); }
+                return false;
+            }
             airHuntAt = Now;
             Resume($"{why}; {aam.Ammo} {aam.WeaponInfo.weaponName} left and {u.unitName} {d / 1000f:F1} km away -> AIR: stay and fight instead of going home");
             return true;
@@ -145,7 +173,7 @@ namespace AIPilotTuning
         // ------------------------------------------------------------------ self-defence shots
         private void SelfDefence()
         {
-            if (!node.selfDefence || salvoLeft > 0 || Now - lastSelfDefence < 6f) return;
+            if (!node.selfDefence || (salvoLeft > 0 || mixLeft > 0) || Now - lastSelfDefence < 6f) return;
             Unit cur = F.currentTarget(s);
             if (cur != null && Airborne(cur)) return; // already fighting in the air: stock + shot discipline handle it
             WeaponStation aam = null;
@@ -342,6 +370,8 @@ namespace AIPilotTuning
                 float now = Time.timeSinceLevelLoad;
                 if (now - t[0] < 45f && now >= t[0]) return true;
                 if (!Brain.AirTargetNear(ac, out Unit u, out float d, out WeaponStation aam) || d > aam.WeaponInfo.targetRequirements.maxRange * 1.2f) return true;
+                Brain br = Brain.Of(ac);
+                if (br != null && (br.airHuntFails >= 2 || br.HuntSpent())) return true;
                 t[0] = now;
                 Plugin.Decision(ac, $"LANDING ABORTED: {u.unitName} {d / 1000f:F1} km away and {aam.Ammo} {aam.WeaponInfo.weaponName} left -> back into the fight");
                 p.SwitchState(p.AICombatState);

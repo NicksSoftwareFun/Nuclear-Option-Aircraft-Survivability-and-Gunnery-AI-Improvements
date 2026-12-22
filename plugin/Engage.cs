@@ -131,11 +131,13 @@ namespace AIPilotTuning
         /// (range, line of sight, inside the release cone: no turn needed) gets a shot on the way, then the plan goes on.
         private void OpportunityScan()
         {
-            if (node == null || salvoLeft > 0 || Now - oppScanAt < 1f) return;
+            if (node == null || (salvoLeft > 0 || mixLeft > 0) || Now - oppScanAt < 1f) return;
             oppScanAt = Now;
             bool evading = F.Evade(s) != F.EvadeNone;
             bool busy = mode == TMode.Reposition || mode == TMode.Egress || mode == TMode.Home || mode == TMode.Seek;
             if (!busy && !(evading && mode == TMode.None)) return;
+            // on the way to a radar SAM the missiles are kept for one full salvo: two or three from far out are all shot down
+            if (mode == TMode.Reposition && MaskedHunt(planTarget) && Geo.FlatDist(planTargetPos, Me) > HuntRing) return;
             if (HQ == null || Memory.MunitionsLeft(ac) <= 0) return;
             float maxR = 0f;
             foreach (WeaponStation w in ac.weaponStations)
@@ -151,7 +153,7 @@ namespace AIPilotTuning
                 if (Skipped(u) || !HQ.IsTargetPositionAccurate(u, 100f)) continue;
                 Vector3 tp = kv.Value.lastKnownPosition.ToLocalPosition();
                 float d = Vector3.Distance(tp, Me);
-                if (d > maxR) continue;
+                if (d > maxR || (MaskedHunt(u) && d > HuntRing + 1000f)) continue;
                 float ang = Vector3.Angle(tp - Me, ac.transform.forward);
                 if (ang > 60f || ++checks > 12) continue;
                 Vector3 eye = tp; eye.y = Mathf.Max(eye.y, Geo.Ground(eye) + 2f);
@@ -203,7 +205,7 @@ namespace AIPilotTuning
         /// 1 s check, which would otherwise point us at the nearest airbase for the whole guiding time.
         private void LaserOnStation()
         {
-            if (node == null || HQ == null || !Guiding(out Unit lt) || salvoLeft > 0 || !TrackedPos(lt, out Vector3 ltp))
+            if (node == null || HQ == null || !Guiding(out Unit lt) || (salvoLeft > 0 || mixLeft > 0) || !TrackedPos(lt, out Vector3 ltp))
             {
                 if (lzTarget != null) Plugin.Decision(ac, $"Laser time on station over -> {(lzShots > 0 ? $"{lzShots} extra shot(s) on {lzTarget.unitName}" : $"no shot on {lzTarget.unitName}")}");
                 lzTarget = null; lzStation = null; lzLaserTarget = null; lzDone.Clear();
@@ -304,13 +306,16 @@ namespace AIPilotTuning
         /// A ground or ship launcher that just fired at us and sits inside the range of something we carry: turn in
         /// and shoot it instead of only defending. Against IR missiles the flares work whichever way we point; against
         /// radar missiles only take a shot that needs no turn, the beam is what keeps us alive.
-        internal bool ShootBack(Unit shooter, Missile m)
+        internal bool ShootBack(Unit shooter, Missile m, WeaponInfo gun = null)
         {
-            if (node == null || shooter == null || shooter.disabled || shooter is Aircraft || m == null) return false;
-            if (salvoLeft > 0 || mode == TMode.Crank || mode == TMode.PopUp || mode == TMode.StandoffHold) return false;
+            if (node == null || shooter == null || shooter.disabled || shooter is Aircraft || (m == null && gun == null)) return false;
+            if ((salvoLeft > 0 || mixLeft > 0) || mode == TMode.Crank || mode == TMode.PopUp || mode == TMode.StandoffHold) return false;
             if (!TrackedPos(shooter, out Vector3 sp) || !HQ.IsTargetPositionAccurate(shooter, 100f)) return false;
-            bool ir = m.GetSeekerType() == "IR";
+            // gunfire: a gun stream is beaten by leaving its reach or killing it; turning in to shoot costs nothing extra
+            bool ir = m != null ? m.GetSeekerType() == "IR" : true;
             float d = Vector3.Distance(sp, Me);
+            // the radar SAM we are hunting: a salvo from far out is shot down on the way, keep it for the planned release point
+            if (MaskedHunt(shooter) && d > HuntRing + 1000f) return false;
             float ang = Vector3.Angle(sp - Me, ac.transform.forward);
             Vector3 eye = sp; eye.y = Mathf.Max(eye.y, Geo.Ground(eye) + 3f);
             bool los = Geo.Los(eye, Me);
@@ -334,7 +339,7 @@ namespace AIPilotTuning
             if (mode != TMode.None) SetMode(TMode.None, null);
             shootBackTarget = shooter;
             shootBackUntil = Now + 30f;
-            Plugin.Decision(ac, $"SHOOT BACK: {shooter.unitName} fired {m.GetWeaponInfo()?.weaponName} at us from {d / 1000f:F1} km, inside our {best.WeaponInfo.weaponName} range ({best.WeaponInfo.targetRequirements.maxRange / 1000f:F1} km) -> {(ir ? "turn in, flares, fire" : "already lined up, fire")}, then get out");
+            Plugin.Decision(ac, $"SHOOT BACK: {shooter.unitName} {(m != null ? "fired " + m.GetWeaponInfo()?.weaponName : "is shooting its " + gun.weaponName)} at us from {d / 1000f:F1} km, inside our {best.WeaponInfo.weaponName} range ({best.WeaponInfo.targetRequirements.maxRange / 1000f:F1} km) -> {(m == null ? "turn in, fire" : ir ? "turn in, flares, fire" : "already lined up, fire")}, then get out");
             QuickRelease(best, shooter, false);
             return true;
         }

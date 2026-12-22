@@ -36,9 +36,11 @@ namespace AIPilotTuning
         // missile defence (from the stock evasion review)
         public bool preciseBeam;     // fly an exact beam on the radar that guides the missile, no extra steering error
         public bool smartEcm;        // run ECM only when the radial speed is low enough for it to break the lock
+        public bool samFirst;        // destroy a radar SAM that covers the targets before attacking them
+        public bool turnForCover;    // after a shot or with a radar missile inbound, turn to the nearest terrain cover
         public bool irBeam;          // turn side-on to IR missiles so flares work
         public bool ecmDenial;       // pulse ECM against a SAM radar tracking us when we happen to be on its beam
-        // air to air (simulation: defensive AAM shots; the effective enemy fighter shot from 70% range and cranked)
+        // air to air (defensive AAM shots; the effective enemy fighter shot from 70% range and cranked)
         public float a2aShot = 1f;   // fraction of max range for a closing target (1 = stock: fire at max range)
         public bool a2aCrank;        // crank off the target after an air-to-air shot
         public bool selfDefence = true; // shoot tracked enemy fighters in our envelope while busy with something else
@@ -73,6 +75,8 @@ namespace AIPilotTuning
             n.smartEcm = skill >= 0.5f - 1e-4f;
             n.preciseBeam = skill >= 1f - 1e-4f;
             n.irBeam = skill >= 1f - 1e-4f;
+            n.turnForCover = skill >= 1f - 1e-4f;
+            n.samFirst = skill >= 1f - 1e-4f && !bombOnly;
             n.ecmDenial = skill >= 1.5f - 1e-4f;
             n.a2aShot = skill >= 1.5f - 1e-4f ? 0.75f : skill >= 1f - 1e-4f ? 0.8f : skill >= 0.5f - 1e-4f ? 0.9f : 1f;
             n.a2aCrank = skill >= 1f - 1e-4f;

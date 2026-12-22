@@ -8,7 +8,7 @@ namespace AIPilotTuning
 {
     /// Extra attack modes layered over the stock AI. While one is active the stock attack-mode logic is skipped;
     /// stock missile evasion always keeps running on top.
-    internal enum TMode { None, Egress, Reposition, PopUp, StandoffHold, Home, Seek, Recon, Crank, LineUp }
+    internal enum TMode { None, Egress, Reposition, PopUp, StandoffHold, Home, Seek, Recon, Crank, LineUp, Extend, Station }
 
     internal class ReleaseOption
     {
@@ -66,7 +66,11 @@ namespace AIPilotTuning
         private WeaponStation salvoStation;
         private Unit salvoTarget;
         private float salvoGap, salvoLast, salvoStart;
-        private bool salvoDegraded, egressAfterSalvo;
+        private bool salvoDegraded, egressAfterSalvo, salvoRippling;
+        // mixed salvo: a second weapon type fired in turn with the first, so gun point defence faces two kinds of munition
+        private WeaponStation mixStation;
+        private int mixLeft, mixFired;
+        private bool mixTurn, mixWaitLogged;
         // laser shot: 0 none, 1 ordered but not yet off the rail, 2 in flight (guiding)
         private int laserState;
         private float laserOrderedAt = -100f;
@@ -91,6 +95,9 @@ namespace AIPilotTuning
         internal int lastStockMode = -1;
         internal int lastEvade;
         internal bool lastCm;
+        internal GlobalPosition beamSource;
+        internal float beamUntil = -1f;
+        internal float jinkStart = -100f, lastImpact = 100f;
         private float noTargetLog = -100f;
         private float standoffGuardAt = -100f;
         private float staleSince = -1f;
@@ -200,6 +207,198 @@ namespace AIPilotTuning
             Resume($"{why} -> skip {(dropped.Count == 0 ? "it" : string.Join(", ", dropped.Distinct()))} for 3 min, look for other targets or the objective");
         }
 
+
+
+        // ------------------------------------------------------------------ gunfire (0.8.19)
+        // aircraft only reacted to missiles. Anvils (57 mm proximity shells, 6 km) shot down 7 on their
+        // approach in the 0.8.17 match without any reaction. Bullets aimed at us now count like a launch.
+        private float gunWarnAt = -100f;
+        private Unit lastGunner;
+
+        internal bool inCombat;
+
+        private Unit seenGunner;
+        private float seenAt = -100f, seenSince = -100f;
+
+        /// Called for every round fired at us, hit or miss. Human limits: the pilot only notices fire from
+        /// a gun with a clear line to us (tracers, muzzle flash), and only after a reaction time that scales with
+        /// skill (about 1.2 s at skill 1, 2 s at 0, 0.6 s at 2); a burst shorter than that goes unnoticed.
+        internal void OnGunfire(Unit shooter, WeaponInfo wi)
+        {
+            if (node == null || shooter == null || shooter.disabled || !inCombat) return;
+            if (shooter != seenGunner || Now - seenAt > 1.5f)
+            {
+                Vector3 eye = shooter.transform.position + Vector3.up * 3f;
+                if (!Geo.Los(eye, Me)) return;
+                seenGunner = shooter; seenSince = Now;
+            }
+            seenAt = Now;
+            if (Now - seenSince < Mathf.Lerp(2f, 0.6f, Mathf.Clamp01(node.skill / 2f))) return;
+            ReactGunfire(shooter, wi);
+        }
+
+        private void ReactGunfire(Unit shooter, WeaponInfo wi)
+        {
+            if (Now - gunWarnAt < 3f && shooter == lastGunner) return;
+            gunWarnAt = Now; lastGunner = shooter;
+            Heat.AddFrom(HQ, shooter, Me, 0.4f, 2000f);
+            float d = Vector3.Distance(shooter.transform.position, Me);
+            Plugin.Decision(ac, $"UNDER GUNFIRE: {shooter.unitName} {wi?.weaponName} from {d / 1000f:F1} km, {ac.radarAlt:F0} m above ground (seen {Now - seenSince:F1} s after it opened fire)");
+            if (!(shooter is Aircraft))
+            {
+                Harass(shooter, "gunfire");
+                if (ShootBack(shooter, null, wi)) return;
+            }
+            Unit target = F.currentTarget(s);
+            int m = F.Mode(s);
+            bool attacking = target != null && !target.disabled && mode == TMode.None && m != F.NoTarget && m != F.BreakOffAttack && salvoLeft <= 0 && mixLeft <= 0;
+            if (attacking) { decisionCooldown = 0f; React(shooter, d, "gunfire"); return; }
+            if (mode == TMode.Egress || mode == TMode.Crank || mode == TMode.PopUp || laserState != 0) return;
+            // flying past it (to a release point, home, searching): get out of its reach, then carry on
+            StartEgress(shooter);
+        }
+
+        // ------------------------------------------------------------------ stuck circling (0.8.19)
+        // 0.8.17 Escalation: Compasses, a Vagrant, Medusas and Hammerheads circled one spot for 5-40 min without firing,
+        // in plugin modes and in stock ones. Every 5 s keep where we are; 150 s inside 3 km with no weapon fired = stuck.
+        private readonly Queue<GlobalPosition> trail = new Queue<GlobalPosition>();
+        private float trailAt = -100f;
+        private int trailAmmo = -1;
+        private int stuckCount;
+
+        private int AmmoTotal()
+        {
+            int n = 0;
+            foreach (WeaponStation ws in ac.weaponStations) if (ws != null) n += ws.Ammo;
+            return n;
+        }
+
+        private bool StuckCheck()
+        {
+            if (Now - trailAt < 5f && Now >= trailAt) return false;
+            trailAt = Now;
+            int ammo = AmmoTotal();
+            if (ammo != trailAmmo || ac.radarAlt < 20f || mode == TMode.Station || mode == TMode.StandoffHold) { trailAmmo = ammo; trail.Clear(); return false; }
+            trail.Enqueue(ac.GlobalPosition());
+            if (trail.Count < 30) return false;
+            while (trail.Count > 30) trail.Dequeue();
+            Vector3 c = Vector3.zero;
+            foreach (GlobalPosition g in trail) c += g.ToLocalPosition();
+            c /= trail.Count;
+            float r = 0f;
+            foreach (GlobalPosition g in trail) r = Mathf.Max(r, Geo.FlatDist(g.ToLocalPosition(), c));
+            if (r > 3000f) return false;
+            trail.Clear();
+            stuckCount++;
+            Unit t = F.currentTarget(s);
+            string where = mode != TMode.None ? mode.ToString() : F.ModeName(F.Mode(s));
+            if (t != null && !t.disabled) skipUntil[t] = Now + 180f;
+            if (Radar())
+            {
+                StartStation(c, $"STUCK: circled inside {r / 1000f:F1} km for 150 s in {where} without firing");
+                return true;
+            }
+            Resume($"STUCK: circled inside {r / 1000f:F1} km for 150 s in {where} without firing{(t != null ? $" -> skip {t.unitName} for 3 min" : "")}, look again");
+            return true;
+        }
+
+        private static readonly System.Reflection.FieldInfo fuelField = HarmonyLib.AccessTools.Field(typeof(AIPilotCombatModes), "fuelChecker");
+        private static readonly System.Reflection.MethodInfo hasFuel = fuelField != null ? HarmonyLib.AccessTools.Method(fuelField.FieldType, "HasEnoughFuel") : null;
+
+        /// The stock combat state checks fuel in its own mode steps, which our modes replace.
+        private bool FuelOk()
+        {
+            try
+            {
+                object fc = fuelField?.GetValue(s);
+                return fc == null || hasFuel == null || (bool)hasFuel.Invoke(fc, null);
+            }
+            catch { return true; }
+        }
+
+        /// Radar / electronic-warfare aircraft (Medusa with jamming pods, radar-dish Mercators).
+        private bool Radar()
+        {
+            if (Jamming.HasPods(ac) || (ac.definition?.jsonKey != null && ac.definition.jsonKey.StartsWith("EW"))) return true;
+            // radar-dish Mercator (SpectralEye AEW Radar) or any carried radar system
+            foreach (WeaponStation ws in ac.weaponStations)
+            {
+                WeaponInfo wi = ws?.WeaponInfo;
+                if (wi != null && !wi.missile && !wi.gun && wi.weaponName != null && wi.weaponName.Contains("Radar")) return true;
+            }
+            return false;
+        }
+
+        // radar aircraft hold station in a big figure 8, not tight circles. Two lobe points 2 x 6 km
+        // apart across the threat axis; at each one the autopilot turns back for the other, alternating turn direction.
+        private GlobalPosition stationA, stationB;
+        private bool stationToA;
+        private float stationUntil;
+        private bool stationHigh;
+
+        private Unit SurfaceThreatNear(float k)
+        {
+            foreach (Threat t in Threats)
+                if (!t.fighter && Geo.FlatDist(t.pos, Me) < t.range * k) return t.unit;
+            return null;
+        }
+
+        /// From here toward the home base in 5 km steps (up to 60 km): the first point no known air defence reaches.
+        private Vector3 SafeStationPoint()
+        {
+            Airbase ab = F.nearestAirbase(s);
+            Vector3 home = ab != null ? ab.center.position : Me;
+            Vector3 dir = Geo.Flat(home - Me);
+            float len = Mathf.Min(dir.magnitude, 60000f);
+            dir = dir.sqrMagnitude > 1f ? dir.normalized : Vector3.zero;
+            for (float d = 0f; d <= len; d += 5000f)
+            {
+                Vector3 p = Me + dir * d;
+                bool ok = true;
+                foreach (Threat t in Threats) if (!t.fighter && Geo.FlatDist(t.pos, p) < t.range * 1.3f) { ok = false; break; }
+                if (ok && Heat.Hot(HQ, p)) ok = false;
+                if (ok) return p;
+            }
+            return Me + dir * len;
+        }
+
+        private void StartStation(Vector3 c, string why)
+        {
+            Vector3 axis = Vector3.right;
+            Unit th = ClosestThreat();
+            if (th != null) { Vector3 to = Geo.Flat(th.transform.position - c); if (to.sqrMagnitude > 1f) axis = Vector3.Cross(Vector3.up, to.normalized); }
+            float half = Mathf.Max(6000f, ac.speed * ac.speed / (9.81f * 2.5f) * 2.5f);
+            stationA = (c + axis * half).ToGlobalPosition();
+            stationB = (c - axis * half).ToGlobalPosition();
+            stationToA = Vector3.Dot(axis, ac.transform.forward) > 0f;
+            stationUntil = Now + 180f;
+            stationHigh = false;
+            F.allowTargetAssessment(s) = false;
+            SetMode(TMode.Station, $"{why} -> hold station in a figure 8, {half * 2f / 1000f:F0} km across, 3 min, then look again");
+        }
+
+        private void CheckStation()
+        {
+            ControlInputs ci = F.controlInputs(s);
+            if (ci != null) ci.throttle = P.cruiseThrottle;
+            F.aimEffort(s) = 0.35f;
+            F.followTerrain(s) = true;
+            F.aimVelocity(s) = true;
+            // well back from the front, radar aircraft go high so the radar sees further
+            bool safe = SurfaceThreatNear(1.3f) == null;
+            F.targetHeight(s) = safe ? 4000f : Mathf.Max(MinAlt + 100f, 300f);
+            if (safe != stationHigh) { stationHigh = safe; Plugin.Decision(ac, safe ? "STATION: no known air defence reaches us -> climb to 4,000 m for the radar" : "STATION: inside a known air defence ring -> down to 300 m"); }
+            if (Now > stationUntil) Resume("Station time over -> look for work");
+        }
+
+        private Vector3 StationDir()
+        {
+            Vector3 goal = (stationToA ? stationA : stationB).ToLocalPosition();
+            if (Geo.FlatDist(goal, Me) < 1500f) { stationToA = !stationToA; goal = (stationToA ? stationA : stationB).ToLocalPosition(); }
+            return Geo.Flat(goal - Me).normalized;
+        }
+
+
         private void Resume(string why)
         {
             SetMode(TMode.None, why);
@@ -228,11 +427,11 @@ namespace AIPilotTuning
         }
 
         /// A known threat that could engage point p: inside its range and with terrain line of sight to it.
-        private Unit InEnvelope(Vector3 p, float margin, Unit ignore = null, Unit ignoreSite = null, bool masking = true)
+        private Unit InEnvelope(Vector3 p, float margin, Unit ignore = null, Unit ignoreSite = null, bool masking = true, bool skipShips = false)
         {
             foreach (Threat t in Threats)
             {
-                if (t.fighter || t.unit == ignore) continue;
+                if (t.fighter || t.unit == ignore || (skipShips && t.unit is Ship)) continue;
                 if (ignoreSite != null && TrackedPos(ignoreSite, out Vector3 sp) && Geo.FlatDist(t.pos, sp) < 1500f) continue;
                 if (Jamming.Suppressed(ac, node, t.unit, p)) continue;
                 if (Geo.FlatDist(t.pos, p) >= t.range * margin) continue;
@@ -242,6 +441,18 @@ namespace AIPilotTuning
                 if (Geo.Los(tp, p)) return t.unit;
             }
             return null;
+        }
+
+        private bool GunCovered(Vector3 p)
+        {
+            foreach (Threat t in Threats)
+            {
+                if (!t.gunAA || Geo.FlatDist(t.pos, p) >= t.range * 1.1f) continue;
+                // fine when terrain hides the release point (and so the approach) from the guns
+                Vector3 eye = t.pos; eye.y = Geo.Ground(eye) + 5f;
+                if (Geo.Los(eye, p)) return true;
+            }
+            return false;
         }
 
         private int Exposure(Vector3 p, Unit ignore)
@@ -275,6 +486,48 @@ namespace AIPilotTuning
                 if (Geo.FlatDist(t.pos, Me) < t.range * factor) return true;
             return false;
         }
+
+        private float samPickAt = -100f;
+        private bool samPicked;
+
+        /// A radar SAM whose reach covers the targets we want keeps shooting at us through the whole attack. When we carry
+        /// enough missiles that can hurt it, it is the first target, before the vehicles it protects.
+        private void PickCoveringSam()
+        {
+            if (samPicked && huntSite != null && Skipped(huntSite)) { huntSite = null; samPicked = false; }
+            if (!node.samFirst || huntSite != null || Now - samPickAt < 5f) return;
+            samPickAt = Now;
+            Unit best = null;
+            float bd = 40000f;
+            int covered = 0;
+            List<Unit> targets = null;
+            foreach (Threat t in Threats)
+            {
+                if (t.fighter || t.range < 8000f || t.unit == null || t.unit.disabled || !t.unit.HasRadarEmission() || Skipped(t.unit)) continue;
+                if (!HQ.IsTargetPositionAccurate(t.unit, 100f)) continue;
+                float d = Geo.FlatDist(t.pos, Me);
+                if (d >= bd) continue;
+                int n = 0;
+                foreach (WeaponStation w in ac.weaponStations)
+                    if (Usable(w) && w.WeaponInfo.missile && !w.WeaponInfo.laserGuided && SurfaceAttack(t.unit, w.WeaponInfo)
+                        && w.WeaponInfo.armorTierEffectiveness >= t.unit.definition.armorTier && Opportunity(w, t.unit) > 0f) n += w.Ammo;
+                if (n < 4) continue;
+                targets = targets ?? Candidates();
+                int c = 0;
+                foreach (Unit u in targets) if (u != t.unit && TrackedPos(u, out Vector3 up) && Geo.FlatDist(up, t.pos) < t.range) c++;
+                if (c == 0) continue;
+                best = t.unit; bd = d; covered = c;
+            }
+            if (best == null) return;
+            huntSite = best;
+            samPicked = true;
+            Plugin.Decision(ac, $"SAM FIRST: {best.unitName} covers {covered} of the targets we know of -> destroy it before them");
+        }
+
+        /// The hunted radar SAM out-ranges the release ring: come in behind terrain and fire everything from closer, so the
+        /// salvo arrives together and gets past the point defence.
+        private bool MaskedHunt(Unit u) => node.samFirst && u != null && u == huntSite && ThreatRange(u) > 8000f;
+        private const float HuntRing = 9500f;
 
         private Unit SiteKey(Unit u)
         {
@@ -316,7 +569,16 @@ namespace AIPilotTuning
         internal bool Tick1s()
         {
             RefreshNode();
+            inCombat = true;
+            if (mode != TMode.None && mode != TMode.Home && !FuelOk())
+            {
+                SetMode(TMode.None, "Fuel low -> landing");
+                F.ToLanding(s);
+                return true;
+            }
+            if (StuckCheck()) return true;
             if (huntSite != null && huntSite.disabled) { Plugin.Decision(ac, $"{huntSite.unitName} destroyed, hunt over"); huntSite = null; }
+            PickCoveringSam();
             // threats newly known to our side
             foreach (Threat t in Threats)
             {
@@ -341,6 +603,8 @@ namespace AIPilotTuning
                 case TMode.Recon: CheckRecon(); break;
                 case TMode.Crank: CheckCrank(); break;
                 case TMode.LineUp: CheckLineUp(); break;
+                case TMode.Extend: CheckExtend(); break;
+                case TMode.Station: CheckStation(); break;
             }
             return mode != TMode.None;
         }
@@ -349,19 +613,72 @@ namespace AIPilotTuning
         private float groundLog = -100f;
 
         /// Every plugin mode: if the flight path reaches the minimum height within 4 s, hold height and follow terrain.
+        /// 0.8.19: also roll the wings level first (a pull at 80 deg bank only tightens the turn: Medusa and Cricket
+        /// crashes in the 0.8.17 Escalation) and go to full power.
         private void GroundGuard()
         {
             if (ac.rb == null) return;
             float vy = ac.rb.linearVelocity.y;
-            if (vy >= -5f || ac.radarAlt + vy * 4f > MinAlt * 0.6f) return;
+            float roll = Mathf.Abs(Mathf.DeltaAngle(0f, ac.transform.eulerAngles.z));
+            bool sinking = vy < -5f && ac.radarAlt + vy * 4f < MinAlt * 0.6f;
+            bool bankedLow = vy < -3f && roll > 60f && ac.radarAlt + vy * 6f < MinAlt + 40f;
+            if (!sinking && !bankedLow) return;
             F.targetHeight(s) = Mathf.Max(F.targetHeight(s), MinAlt + 60f);
             F.followTerrain(s) = true;
-            if (Now - groundLog > 10f) { groundLog = Now; Plugin.Decision(ac, $"GROUND: sinking {-vy:F0} m/s at {ac.radarAlt:F0} m above ground in {mode} -> pull up, follow terrain"); }
+            ControlInputs ci = F.controlInputs(s);
+            if (ci != null) ci.throttle = 1f;
+            // steer straight ahead: the autopilot rolls level and the lift goes back to holding us up
+            F.destination(s) = (Me + Geo.Flat(ac.transform.forward).normalized * 3000f).ToGlobalPosition();
+            if (Now - groundLog > 10f) { groundLog = Now; Plugin.Decision(ac, $"GROUND: sinking {-vy:F0} m/s at {ac.radarAlt:F0} m above ground, {roll:F0} deg bank, in {mode} -> wings level, full power, pull up"); }
+        }
+
+        private float speedLog = -100f;
+        private bool lowEnergy;
+
+        /// 0.8.17 Escalation: in plugin modes aircraft bled from 450 to 150 km/h in long turns at cruise power and stalled
+        /// in (Revoker, Hammerhead, Darkreach, 2 Crickets). Below 1.25x take-off speed: full power, gentler turns; below
+        /// 1.1x: wings level until the speed comes back.
+        private void SpeedGuard()
+        {
+            if (P == null || P.takeoffSpeed < 20f || ac.rb == null) return;
+            float v = ac.speed, floor = P.takeoffSpeed * 1.25f;
+            if (v > floor * 1.08f) { lowEnergy = false; return; }
+            if (v > floor && !lowEnergy) return;
+            ControlInputs ci = F.controlInputs(s);
+            if (ci != null) ci.throttle = 1f;
+            F.aimEffort(s) = Mathf.Min(F.aimEffort(s), 0.35f);
+            if (v < P.takeoffSpeed * 1.1f) F.destination(s) = (Me + Geo.Flat(ac.transform.forward).normalized * 3000f).ToGlobalPosition();
+            if (!lowEnergy && Now - speedLog > 10f) { speedLog = Now; Plugin.Decision(ac, $"SPEED: {v * 3.6f:F0} km/h (take-off speed {P.takeoffSpeed * 3.6f:F0}) in {mode} -> full power, gentle turns until the speed is back"); }
+            lowEnergy = true;
+        }
+
+        private float bankLog = -100f;
+
+        /// 0.8.29 match: 305 of 351 GROUND recoveries came in Egress/Reposition turns, median 84 deg bank at 169 m.
+        /// 0.8.31 (softer aimEffort) and 0.8.32 (destination at most 10-25 deg off the nose) did not limit the bank: the
+        /// stock autopilot (AutopilotPlane.AutoAim) rolls the lift vector straight at the waypoint whatever its distance
+        /// off the nose, and the combat state passes it bankAllowed = 180. Its own low-altitude limit only starts below
+        /// ~300 m and allows ~100 deg at 150 m. Below 300 m in these turns we pass a real bank limit instead (Hooks:
+        /// AutopilotPlane_AutoAim): 60 deg, 45 deg while sinking.
+        internal float BankCap = 180f;
+        internal float CurrentBankCap() => (mode == TMode.Egress || mode == TMode.Reposition) && ac.radarAlt <= 300f ? BankCap : 180f;
+
+        private void BankGuard()
+        {
+            BankCap = 180f;
+            if (mode != TMode.Egress && mode != TMode.Reposition) return;
+            if (ac.radarAlt > 300f) return;
+            float vy = ac.rb != null ? ac.rb.linearVelocity.y : 0f;
+            BankCap = vy < -3f ? 45f : 60f;
+            float roll = Mathf.Abs(Mathf.DeltaAngle(0f, ac.transform.eulerAngles.z));
+            if (roll > 70f && Now - bankLog > 10f) { bankLog = Now; Plugin.Decision(ac, $"BANK: {roll:F0} deg at {ac.radarAlt:F0} m in {mode} -> bank limited to {BankCap:F0} deg"); }
         }
 
         internal void RunMode()
         {
             RunModeSteer();
+            BankGuard();
+            SpeedGuard();
             GroundGuard();
         }
 
@@ -371,7 +688,7 @@ namespace AIPilotTuning
             switch (mode)
             {
                 case TMode.Egress: dir = EgressDir(); break;
-                case TMode.Reposition: dir = RouteDir(attackPoint); break;
+                case TMode.Reposition: if (ApproachScout()) return; dir = RouteDir(attackPoint); break;
                 case TMode.Home:
                     Airbase ab = F.nearestAirbase(s);
                     dir = ab != null ? RouteDir(ab.center.position) : EgressDir();
@@ -380,6 +697,8 @@ namespace AIPilotTuning
                 case TMode.Seek: dir = seekDir; break;
                 case TMode.Crank: dir = CrankDir(); break;
                 case TMode.LineUp: dir = lineUpTarget != null && TrackedPos(lineUpTarget, out Vector3 lp) ? Geo.Flat(lp - Me).normalized : Geo.Flat(ac.transform.forward).normalized; break;
+                case TMode.Extend: dir = extendDir; break;
+                case TMode.Station: dir = StationDir(); break;
                 case TMode.Recon: RunRecon(); return;
                 case TMode.PopUp: RunPopUp(); return;
                 default: return;
@@ -405,6 +724,11 @@ namespace AIPilotTuning
             Airbase ab = F.nearestAirbase(s);
             Vector3 home = ab != null ? Geo.Flat(ab.center.position - Me).normalized : Geo.Flat(ac.transform.forward).normalized;
             v = v.sqrMagnitude > 1e-6f ? v.normalized : home;
+            if (node.turnForCover && Cover(v, out Vector3 cov, out _))
+            {
+                routeCache = cov;
+                return routeCache;
+            }
             // a radar tracking us right now: put it on the beam (no doppler boost) rather than running straight away
             foreach (var kv in rwr)
             {
@@ -418,6 +742,70 @@ namespace AIPilotTuning
             return routeCache;
         }
 
+        private float coverT = -100f, coverSecs, coverLogT = -100f;
+        private Vector3 coverDir;
+        private bool coverOk;
+
+        /// The turn that puts terrain between us and every known air defence soonest: fly each heading ahead (turn at 4 g,
+        /// come down to minimum height) and take the one hidden first for 3 s. Known sites only, own-side tracks.
+        internal bool Cover(Vector3 away, out Vector3 dir, out float secs)
+        {
+            if (Now - coverT < 1f && Now >= coverT) { dir = coverDir; secs = coverSecs; return coverOk; }
+            coverT = Now;
+            coverOk = false; coverDir = Vector3.zero; coverSecs = 99f;
+            dir = coverDir; secs = coverSecs;
+            var sites = new List<KeyValuePair<Vector3, float>>();
+            foreach (Threat t in Threats)
+            {
+                if (t.fighter || Geo.FlatDist(t.pos, Me) > t.range + 3000f) continue;
+                Vector3 tp = t.pos;
+                tp.y = Geo.Ground(tp) + 10f;
+                sites.Add(new KeyValuePair<Vector3, float>(tp, t.range));
+            }
+            if (sites.Count == 0) return false;
+            const int steps = 16;
+            Vector3 v0 = Geo.Flat(ac.rb.linearVelocity);
+            float spd = Mathf.Max(v0.magnitude, 100f);
+            float a0 = Mathf.Atan2(v0.x, v0.z);
+            float rate = 9.81f * 3.87f / spd;
+            float low = MinAlt + 20f;
+            float best = float.MaxValue;
+            for (int k = 0; k < 16; k++)
+            {
+                float head = k * Mathf.PI / 8f, a = a0, agl = ac.radarAlt;
+                Vector3 p = Me;
+                int hidden = 0;
+                float first = -1f;
+                for (int i = 1; i <= steps; i++)
+                {
+                    if (best < i - 3.5f) break;
+                    float d = Mathf.DeltaAngle(a * Mathf.Rad2Deg, head * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                    a += Mathf.Clamp(d, -rate, rate);
+                    p += new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * spd;
+                    agl = Mathf.Max(low, agl - 35f);
+                    Vector3 q = p;
+                    q.y = Geo.Ground(p) + agl;
+                    bool seen = false;
+                    foreach (var site in sites)
+                        if (Geo.FlatDist(site.Key, q) < site.Value && Geo.Los(site.Key, q)) { seen = true; break; }
+                    if (seen) { hidden = 0; continue; }
+                    if (++hidden == 3) { first = i - 2; break; }
+                }
+                if (first < 0f) continue;
+                Vector3 hd = new Vector3(Mathf.Sin(head), 0f, Mathf.Cos(head));
+                float cost = first - Vector3.Dot(hd, away) * 1.5f;
+                if (cost >= best) continue;
+                best = cost; coverOk = true; coverDir = hd; coverSecs = first;
+            }
+            dir = coverDir; secs = coverSecs;
+            if (coverOk && coverSecs > 1.5f && Now - coverLogT > 15f)
+            {
+                coverLogT = Now;
+                Plugin.Decision(ac, $"COVER: heading {Mathf.Repeat(Mathf.Atan2(coverDir.x, coverDir.z) * Mathf.Rad2Deg, 360f):F0} puts terrain between us and every known air defence in {coverSecs:F0} s -> turn there");
+            }
+            return coverOk;
+        }
+
         /// Heading toward goal that keeps the next few km out of known covered zones (in range + line of sight).
         private Vector3 RouteDir(Vector3 goal)
         {
@@ -425,6 +813,9 @@ namespace AIPilotTuning
             Vector3 d0 = Geo.Flat(goal - Me);
             float dist = d0.magnitude;
             d0 = dist > 1f ? d0 / dist : Geo.Flat(ac.transform.forward).normalized;
+            // the goal itself was checked when it was picked: close to it, go straight there (0.8.17: Compasses and the
+            // Vagrant circled a release point for minutes, every probe toward it bending the route away)
+            if (dist < 4000f) { routeCacheT = Now; routeCache = d0; return d0; }
             float baseA = Mathf.Atan2(d0.x, d0.z);
             float h = MinAlt + 40f;
             int[] offs = { 0, 15, -15, 30, -30, 45, -45, 60, -60, 80, -80, 100, -100, 130, -130 };
@@ -438,7 +829,7 @@ namespace AIPilotTuning
                     if (r > dist + 500f) break;
                     Vector3 p = Me + d * r;
                     p.y = Geo.Ground(p) + h;
-                    if (InEnvelope(p, 1f) != null) { ok = false; break; }
+                    if (InEnvelope(p, 1f) != null || Heat.Hot(HQ, p)) { ok = false; break; }
                 }
                 if (ok)
                 {
@@ -454,15 +845,30 @@ namespace AIPilotTuning
         }
 
         // ------------------------------------------------------------------ the decision when a threat appears
+        private float shipSeenLog = -100f;
+        internal float dragLog = -100f;
+
+        /// Air defence, radar or a ship: the targets that keep killing us, worth a less-than-ideal shot.
+        private static bool Important(Unit t) =>
+            t != null && t.definition != null && (t.definition.roleIdentity.antiAir >= 0.5f || t is Ship || Memory.SurfaceRange(t) > Memory.MinorAaRing);
+
         internal void React(Unit unit, float dist, string why)
         {
             if (node == null || !node.attackDecision || unit == null) return;
             if (Now < decisionCooldown && Now >= decisionCooldown - 10f) return;
             Unit target = F.currentTarget(s);
             int m = F.Mode(s);
-            if (target == null || target.disabled || mode != TMode.None || m == F.NoTarget || m == F.BreakOffAttack || m == F.Jammer || salvoLeft > 0)
+            if (target == null || target.disabled || mode != TMode.None || m == F.NoTarget || m == F.BreakOffAttack || m == F.Jammer || salvoLeft > 0 || mixLeft > 0)
             {
                 if (Now - lastAvoidLog > 10f) { lastAvoidLog = Now; Plugin.Decision(ac, $"Threat {unit.unitName} ({why}) while not attacking -> keep clear"); }
+                return;
+            }
+            // corvettes and frigates (Shard, Argus) sit on the coast painting everything for the
+            // whole match; 0.8.17 logged 569 Shard radar warnings. Being seen by a ship is not a reason to release early
+            // or break off: press the attack until it actually fires (the launch warning still counts).
+            if (unit is Ship && (why == "spotted" || why == "radar warning"))
+            {
+                if (Now - shipSeenLog > 20f) { shipSeenLog = Now; Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km) -> a ship seeing us is not a reason to break off, pressing on until it fires"); }
                 return;
             }
             float rng = ThreatRange(unit);
@@ -496,6 +902,11 @@ namespace AIPilotTuning
             List<ReleaseOption> others = opts.FindAll(o => o.st != st);
             others.Sort((a, b) => a.ideal != b.ideal ? (a.ideal ? -1 : 1) : b.opp.CompareTo(a.opp));
             string head = $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km, its range {rng / 1000f:F0} km)";
+            // ship missile still far out and a target worth it: hold the missile defence ~2.5 s so a release can go out
+            // (stock evasion takes over the flight at once and the shot never happens: 0 of 63 in the 0.8.20 match)
+            bool shipShot = why == "missile launch" && unit is Ship && Important(target);
+            float reactBefore = F.missileReactTime(s);
+            if (shipShot && dist > 6000f) F.missileReactTime(s) = Mathf.Min(F.missileReactTime(s), -2.5f);
             if (cur != null && cur.ideal)
             {
                 Plugin.Decision(ac, head + $" -> already in parameters: release {st.WeaponInfo.weaponName} now, then egress");
@@ -519,6 +930,19 @@ namespace AIPilotTuning
                 Plugin.Decision(ac, head + $" -> RELEASE EARLY: {st.WeaponInfo.weaponName} outside ideal parameters");
                 QuickRelease(st, target, true);
                 return;
+            }
+            // a ship's missile takes a long time to arrive. Against an important target (air defence) a
+            // confident early release beats throwing the whole run away: widen the early-release window and fire.
+            if (shipShot)
+            {
+                List<ReleaseOption> wide = ReleaseOptions(target, node.earlyReleaseRange * 1.25f, node.earlyReleaseAngle * 2f);
+                wide.Sort((a, b) => b.opp.CompareTo(a.opp));
+                if (wide.Count > 0)
+                {
+                    Plugin.Decision(ac, head + $" -> ship missile is a long way off, {target.unitName} is worth it: CONFIDENT EARLY RELEASE {wide[0].st.WeaponInfo.weaponName} ({F.targetDist(s) / 1000f:F1} km), then defend");
+                    QuickRelease(wide[0].st, target, true);
+                    return;
+                }
             }
             if (node.popup && why != "missile launch" && F.targetObscured(s))
             {
@@ -553,6 +977,7 @@ namespace AIPilotTuning
                 else if (F.targetObscured(s)) reason = "target hidden behind terrain";
                 else reason = $"target {F.targetAngle(s):F0} deg off the nose";
                 Plugin.Decision(ac, head + $" -> BREAK OFF: no weapon can release in time ({reason})");
+                if (shipShot) F.missileReactTime(s) = reactBefore;
                 StartEgress(unit);
                 return;
             }
@@ -597,8 +1022,10 @@ namespace AIPilotTuning
         }
 
         /// Every station that could release on the target right now, and whether the shot is ideal.
-        private List<ReleaseOption> ReleaseOptions(Unit t)
+        private List<ReleaseOption> ReleaseOptions(Unit t, float rangeF = 0f, float angF = 0f)
         {
+            if (rangeF <= 0f) rangeF = node.earlyReleaseRange;
+            if (angF <= 0f) angF = node.earlyReleaseAngle;
             var outl = new List<ReleaseOption>();
             if (t == null || t.disabled) return outl;
             bool los = !F.targetObscured(s);
@@ -615,7 +1042,7 @@ namespace AIPilotTuning
                 if (ac.speed < tr.minOwnerSpeed) continue;
                 bool see = los || (wi.missile && wi.overHorizon);
                 bool ideal = see && tr.minRange < d && d < tr.maxRange && ang < tr.minAlignment;
-                bool degraded = see && tr.minRange < d && d < tr.maxRange * node.earlyReleaseRange && ang < tr.minAlignment * node.earlyReleaseAngle;
+                bool degraded = see && tr.minRange < d && d < tr.maxRange * rangeF && ang < tr.minAlignment * angF;
                 if (wi.laserGuided) degraded = degraded && d < tr.maxRange * 1.2f;
                 if (ideal || degraded) outl.Add(new ReleaseOption { st = w, ideal = ideal, opp = opp });
             }
@@ -626,8 +1053,12 @@ namespace AIPilotTuning
         {
             if (st == null || t == null) return;
             if (Gravity(st.WeaponInfo)) { StartBombRun(t, st, ""); return; }
+            mixStation = null; mixLeft = 0; mixFired = 0;
+            // behind gun point defence a stream of one kind of munition is easy to shoot down: mix rockets with any other weapon
+            WeaponStation partner = Saturating(st, t) ? MixPartner(st, t) : null;
+            if (partner != null && st.WeaponInfo.laserGuided && !partner.WeaponInfo.laserGuided) { WeaponStation x = st; st = partner; partner = x; }
             F.SetStockTarget(s, t, st);
-            if (st.WeaponInfo.laserGuided)
+            if (st.WeaponInfo.laserGuided && partner == null)
             {
                 laserState = 1;
                 laserOrderedAt = Now;
@@ -649,6 +1080,7 @@ namespace AIPilotTuning
             }
             bool sat = Saturating(st, t);
             int n = Mathf.Max(1, Mathf.CeilToInt(Need(st, t) - 1e-4f) - Attacks(t));
+            if (MaskedHunt(t) && !(st.WeaponInfo.targetRequirements.minRadar > 0f)) { sat = true; n = Mathf.Max(n, 8 - Attacks(t)); }
             n = Mathf.Min(n, st.Ammo, sat ? 12 : 2);
             salvoLeft = n;
             salvoStation = st;
@@ -659,30 +1091,57 @@ namespace AIPilotTuning
             salvoStart = Now;
             egressAfterSalvo = true;
             F.allowTargetAssessment(s) = false;
-            if (sat) Plugin.Decision(ac, $"{t.unitName} is covered by point defence -> SATURATION salvo of {n} {st.WeaponInfo.weaponName}, {salvoGap:F1} s apart, accepting wasted munitions");
+            if (partner != null)
+            {
+                mixStation = partner;
+                mixLeft = Mathf.Min(partner.Ammo, 12, Mathf.Max(2, Mathf.CeilToInt(Need(partner, t) - 1e-4f) - Attacks(t) - n));
+                mixTurn = false;
+                mixWaitLogged = false;
+            }
+            if (sat) Plugin.Decision(ac, $"{t.unitName} is covered by point defence -> SATURATION salvo of {n} {st.WeaponInfo.weaponName}{(mixStation != null ? $" mixed with {mixLeft} {mixStation.WeaponInfo.weaponName}" : "")}, {salvoGap:F1} s apart, accepting wasted munitions");
         }
 
         /// Fires the queued salvo one munition at a time (stock firing path: target list + pilot trigger).
         private void RunSalvo()
         {
-            if (salvoLeft <= 0) return;
+            if (salvoLeft <= 0 && mixLeft > 0)
+            {
+                if (mixStation == null || salvoTarget == null || salvoTarget.disabled || Now - salvoStart > 15f) { EndSalvo(); return; }
+                if (!(salvoStation != null && salvoStation.SalvoInProgress)) FireMix(salvoTarget);
+                if (mixLeft <= 0 && salvoLeft <= 0 && mixStation != null) EndSalvo();
+                return;
+            }
+            if (salvoLeft <= 0)
+            {
+                // the last trigger pull may still be rippling off the rails: hold the nose until it is done
+                if (salvoRippling && !(salvoStation != null && salvoStation.SalvoInProgress)) { salvoRippling = false; EndSalvo(); }
+                return;
+            }
             WeaponStation st = salvoStation;
             Unit t = salvoTarget;
-            if (st == null || t == null || t.disabled || st.Ammo <= 0 || Now - salvoStart > 8f)
+            if (st == null || t == null || t.disabled || st.Ammo <= 0 || Now - salvoStart > (mixStation != null ? 13f : 8f))
             {
-                if (Now - salvoStart > 8f && st != null && t != null && !t.disabled)
+                if (Now - salvoStart > (mixStation != null ? 13f : 8f) && st != null && t != null && !t.disabled)
                     Plugin.Decision(ac, $"Salvo on {t.unitName} timed out (target never came inside the release cone)");
                 EndSalvo();
                 return;
             }
             if (Now - salvoLast < salvoGap || st.SalvoInProgress) return;
             if (!TrackedPos(t, out Vector3 tp)) { EndSalvo(); return; }
+            if (mixTurn && mixLeft > 0 && FireMix(t)) return;
+            if (mixLeft > 0 && mixFired == 0 && mixStation != null && !oppSalvo && Now - salvoStart < 7f
+                && Vector3.Distance(tp, Me) > mixStation.WeaponInfo.targetRequirements.maxRange * 0.97f)
+            {
+                F.destination(s) = tp.ToGlobalPosition(); // close to rocket range first, nose on the target
+                if (!mixWaitLogged) { mixWaitLogged = true; Plugin.Decision(ac, $"Mixed salvo: closing to {mixStation.WeaponInfo.weaponName} range ({mixStation.WeaponInfo.targetRequirements.maxRange / 1000f:F1} km) before the first shot"); }
+                return;
+            }
             TargetRequirements tr = st.WeaponInfo.targetRequirements;
             float d = Vector3.Distance(tp, Me);
             float ang = Vector3.Angle(tp - Me, ac.transform.forward);
             float maxAng = tr.minAlignment * (salvoDegraded ? node.earlyReleaseAngle : 1f);
             float maxR = tr.maxRange * (salvoDegraded ? node.earlyReleaseRange : 1f);
-            if (st.WeaponInfo.glideBomb) maxR = Mathf.Min(tr.maxRange, GlideReach(Me.y - tp.y, ac.speed));
+            if (st.WeaponInfo.glideBomb) maxR = Glide.Reach(st.WeaponInfo, Me.y - tp.y, ac.speed, AltOf(tp)); // the bomb's own glide, not the listed 10 km
             if (ang > maxAng || d > maxR || d < tr.minRange)
             {
                 // a shot of opportunity never steers: if the target slid out of the cone, carry on with the plan
@@ -700,21 +1159,107 @@ namespace AIPilotTuning
             int k;
             try { k = CombatAI.LookForMissileTargets(ac, t, st, list); }
             finally { Memory.Analyzer = prev; }
+            // one trigger pull launches one missile per entry in this list, and the game fills it with every target nearby:
+            // keep it to the salvo we planned, with our own target in it
+            if (list.Count > salvoLeft) list.RemoveRange(salvoLeft, list.Count - salvoLeft);
+            if (k > 0 && list.Count > 0 && !list.Contains(t)) list[0] = t;
             ac.weaponManager.TargetListChanged();
             if (k <= 0) { EndSalvo(); return; }
+            int shots = Mathf.Clamp(list.Count, 1, Mathf.Max(st.Ammo, 1));
             Pilot p = F.pilot(s);
             p?.Fire();
             salvoLast = Now;
             F.lastFiredTime(s) = Now;
-            salvoLeft--;
-            Plugin.Decision(ac, $"Released {st.WeaponInfo.weaponName} on {t.unitName} at {d / 1000f:F1} km{(salvoDegraded && (ang > tr.minAlignment || d > tr.maxRange) ? " (DEGRADED release)" : "")}, {salvoLeft} more in this salvo");
-            if (salvoLeft <= 0) EndSalvo();
+            salvoLeft -= shots;
+            mixTurn = mixLeft > 0;
+            Plugin.Decision(ac, $"Released {(shots > 1 ? shots + " x " : "")}{st.WeaponInfo.weaponName} on {t.unitName} at {d / 1000f:F1} km{(salvoDegraded && (ang > tr.minAlignment || d > tr.maxRange) ? " (DEGRADED release)" : "")}, {Mathf.Max(salvoLeft, 0)} more in this salvo");
+            if (salvoLeft > 0 || mixLeft > 0) return;
+            if (shots > 1) salvoRippling = true;
+            else EndSalvo();
+        }
+
+        /// A second weapon of another kind that can release on the target now: rockets with anything, or anything with rockets.
+        private WeaponStation MixPartner(WeaponStation st, Unit t)
+        {
+            if (!TrackedPos(t, out Vector3 tp)) return null;
+            bool rocketFirst = !st.WeaponInfo.missile;
+            float d = Vector3.Distance(tp, Me);
+            Vector3 eye = tp; eye.y = Mathf.Max(eye.y, Geo.Ground(eye) + 2f);
+            bool los = Geo.Los(eye, Me);
+            WeaponStation best = null;
+            float bs = 0f;
+            foreach (WeaponStation w in ac.weaponStations)
+            {
+                if (w == st || !Usable(w) || w.WeaponInfo == st.WeaponInfo) continue;
+                WeaponInfo wi = w.WeaponInfo;
+                if (wi.bomb || wi.glideBomb || wi.armorTierEffectiveness < t.definition.armorTier) continue;
+                if (rocketFirst == !wi.missile) continue; // one of the two must be rockets
+                TargetRequirements tr = wi.targetRequirements;
+                if (ac.speed < tr.minOwnerSpeed || d <= tr.minRange || d >= tr.maxRange * 1.3f) continue;
+                if (!los && !(wi.missile && wi.overHorizon)) continue;
+                float opp = Opportunity(w, t);
+                if (opp > bs) { bs = opp; best = w; }
+            }
+            return best;
+        }
+
+        /// One munition from the mix station, at the salvo target only. False when it cannot release yet.
+        private bool FireMix(Unit t)
+        {
+            WeaponStation st = mixStation;
+            if (st == null || st.Ammo <= 0 || t == null || t.disabled) { mixLeft = 0; mixTurn = false; return false; }
+            if (Now - salvoLast < salvoGap || st.SalvoInProgress || !st.Ready() || !TrackedPos(t, out Vector3 tp)) return false;
+            TargetRequirements tr = st.WeaponInfo.targetRequirements;
+            float d = Vector3.Distance(tp, Me), ang = Vector3.Angle(tp - Me, ac.transform.forward);
+            float maxAng = tr.minAlignment * (salvoDegraded ? node.earlyReleaseAngle : 1f);
+            if (ang > maxAng || d > tr.maxRange * (salvoDegraded ? node.earlyReleaseRange : 1f) || d < tr.minRange)
+            {
+                if (oppSalvo) { mixLeft = 0; return false; }
+                mixTurn = false; // the other weapon goes while the nose comes round
+                if (salvoLeft <= 0) F.destination(s) = tp.ToGlobalPosition();
+                return false;
+            }
+            ac.weaponManager.currentWeaponStation = st;
+            F.currentWeaponInfo(s) = st.WeaponInfo;
+            List<Unit> list = ac.weaponManager.GetTargetList();
+            list.Clear();
+            list.Add(t);
+            ac.weaponManager.TargetListChanged();
+            F.pilot(s)?.Fire();
+            salvoLast = Now;
+            F.lastFiredTime(s) = Now;
+            mixLeft--;
+            mixFired++;
+            mixTurn = false;
+            Plugin.Decision(ac, $"Released {st.WeaponInfo.weaponName} on {t.unitName} at {d / 1000f:F1} km (mixed salvo), {Mathf.Max(salvoLeft, 0) + mixLeft} more in this salvo");
+            if (salvoLeft <= 0 && mixLeft <= 0) EndSalvo();
+            return true;
         }
 
         private void EndSalvo()
         {
             bool egress = egressAfterSalvo;
-            salvoLeft = 0;
+            salvoLeft = 0; mixLeft = 0;
+            WeaponStation mix = mixStation;
+            int mixed = mixFired;
+            mixStation = null; mixLeft = 0; mixFired = 0; mixTurn = false;
+            // laser-guided rockets in the mix: hold the laser on the target until they are down, then the usual egress
+            if (mix != null && mixed > 0 && mix.WeaponInfo.laserGuided && salvoTarget != null && !salvoTarget.disabled)
+            {
+                egressAfterSalvo = false; oppSalvo = false;
+                if (mode != TMode.None) SetMode(TMode.None, null);
+                F.SetStockTarget(s, salvoTarget, mix);
+                ac.weaponManager.currentWeaponStation = mix;
+                F.currentWeaponInfo(s) = mix.WeaponInfo;
+                List<Unit> lz = ac.weaponManager.GetTargetList();
+                lz.Clear(); lz.Add(salvoTarget); ac.weaponManager.TargetListChanged();
+                F.allowTargetAssessment(s) = false;
+                F.SetMode(s, F.UsingLaserGuided);
+                laserState = 1;
+                laserOrderedAt = Now;
+                Plugin.Decision(ac, $"Mixed salvo away: hold the laser on {salvoTarget.unitName} for the {mix.WeaponInfo.weaponName}, egress once they are down");
+                return;
+            }
             egressAfterSalvo = false;
             bool opp = oppSalvo;
             oppSalvo = false;
@@ -728,13 +1273,104 @@ namespace AIPilotTuning
             }
         }
 
+        // ------------------------------------------------------------------ clean-up passes on the leftovers
+        // Tanks, IFVs and trucks carry light machine guns and autocannon. Stock turns straight back in after a gun or
+        // rocket pass and circles slow and close over the convoy, inside all of them. After a close pass: extend
+        // out past their guns at full power, low, then turn in for the next pass from a straight run-in.
+        private int prevStock = -1;
+        private Vector3 extendDir, extendFrom;
+        private float extendDist;
+        private Unit extendTarget;
+        // 0.8.19 re-attack after a pop-up overshoot: extend, then pop up on the same target again
+        private WeaponStation extendPopup;
+        private readonly Dictionary<Unit, int> popupFails = new Dictionary<Unit, int>();
+        private readonly Dictionary<Unit, int> reattacks = new Dictionary<Unit, int>();
+        private float overshootCheck = -100f;
+
+        private bool CheckCleanupPass(int prevM, int m, Unit target, WeaponStation st)
+        {
+            if (node.skill < 0.5f || mode != TMode.None) return false;
+            if (prevM != F.UsingFixedGuns && prevM != F.UsingMissiles && prevM != F.UsingLaserGuided) return false;
+            if (m != F.FlyingToTarget && m != F.NoTarget && m != F.BreakOffAttack) return false;
+            if (laserState != 0 || salvoLeft > 0 || mixLeft > 0 || F.activeLaserGuided(s).Count > 0) return false;
+            // armed enemy vehicles close enough that their guns reach us
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            float nearest = 1e9f;
+            foreach (var kv in HQ.trackingDatabase)
+            {
+                if (!kv.Value.TryGetUnit(out Unit u) || u == null || u.disabled || u.NetworkHQ == HQ) continue;
+                if (!(u is GroundVehicle) && !(u is Ship)) continue;
+                if (!HasGuns(u) || !TrackedPos(u, out Vector3 up)) continue;
+                float d = Geo.FlatDist(up, Me);
+                if (d > Memory.MinorAaRing + 1000f) continue;
+                sum += up; n++;
+                nearest = Mathf.Min(nearest, d);
+            }
+            if (n == 0) return false;
+            extendFrom = sum / n;
+            Vector3 away = Geo.Flat(Me - extendFrom);
+            away = away.sqrMagnitude > 1f ? away.normalized : Geo.Flat(ac.transform.forward).normalized;
+            // keep going roughly the way we already are (no hard turn back over the guns), bent away from them
+            Vector3 fwd = Geo.Flat(ac.transform.forward).normalized;
+            extendDir = (fwd * 0.7f + away).normalized;
+            if (Vector3.Dot(extendDir, away) < 0.2f) extendDir = away;
+            float wr = st?.WeaponInfo != null ? st.WeaponInfo.targetRequirements.maxRange : 2000f;
+            extendDist = Mathf.Clamp(Mathf.Max(Memory.MinorAaRing + 1500f, wr * 0.8f + 1000f), 3500f, 6000f);
+            extendTarget = target;
+            extendPopup = null;
+            string what = prevM == F.UsingFixedGuns ? "gun pass" : "pass";
+            SetMode(TMode.Extend, $"CLEAN-UP: {what} done, {n} armed vehicle{(n > 1 ? "s" : "")} within {(Memory.MinorAaRing + 1000f) / 1000f:F0} km (nearest {nearest / 1000f:F1} km) -> extend to {extendDist / 1000f:F1} km at full power, then turn in for the next pass");
+            return true;
+        }
+
+        private static bool HasGuns(Unit u)
+        {
+            if (u.weaponStations == null) return false;
+            foreach (WeaponStation ws in u.weaponStations)
+            {
+                WeaponInfo wi = ws?.WeaponInfo;
+                if (wi != null && (wi.gun || wi.effectiveness.antiAir > 0f)) return true;
+            }
+            return false;
+        }
+
+        private void CheckExtend()
+        {
+            ControlInputs ci = F.controlInputs(s);
+            if (ci != null) ci.throttle = 1f;
+            F.aimEffort(s) = 0.6f;
+            F.followTerrain(s) = true;
+            F.aimVelocity(s) = true;
+            F.targetHeight(s) = Mathf.Max(MinAlt + 40f, 120f);
+            float d = Geo.FlatDist(Me, extendFrom);
+            bool timeout = Now - modeSince > 30f;
+            if ((d >= extendDist || timeout) && extendPopup != null)
+            {
+                WeaponStation st = extendPopup;
+                extendPopup = null;
+                if (extendTarget != null && !extendTarget.disabled && st.Ammo > 0)
+                {
+                    Plugin.Decision(ac, $"RE-ATTACK: {d / 1000f:F1} km out -> turn in on {extendTarget.unitName}, climb for line of sight, fire {st.WeaponInfo.weaponName}");
+                    StartPopUp(extendTarget, st, 30f);
+                    return;
+                }
+            }
+            if (d >= extendDist || timeout)
+            {
+                F.allowTargetAssessment(s) = true;
+                SetMode(TMode.None, $"CLEAN-UP: {d / 1000f:F1} km out{(timeout ? " (30 s)" : "")} -> turn in for the next pass{(extendTarget != null && !extendTarget.disabled ? " on " + extendTarget.unitName : "")}");
+                F.Assess(s);
+            }
+        }
+
         // ------------------------------------------------------------------ egress and re-plan
         internal void StartEgress(Unit from)
         {
             if (from != null && !(from is Aircraft)) Harass(from, "forced a break-off");
             egressUntil = Now + node.egressTime;
             F.allowTargetAssessment(s) = false;
-            salvoLeft = 0;
+            salvoLeft = 0; mixLeft = 0;
             SetMode(TMode.Egress, $"EGRESS{(from != null ? " away from " + from.unitName : "")}: low, beam any radar tracking us, then re-plan");
         }
 
@@ -764,6 +1400,12 @@ namespace AIPilotTuning
         internal void GoHome(string why, bool air = true)
         {
             if (air && TryAirHunt(why)) return;
+            // radar aircraft with nothing left to attack still have a job: hold a radar station back from the front
+            if (Radar() && (Jamming.HasPods(ac) || Memory.MunitionsLeft(ac) > 0))
+            {
+                StartStation(SafeStationPoint(), why);
+                return;
+            }
             homeSince = Now;
             homeAir = air;
             F.allowTargetAssessment(s) = false;
@@ -781,9 +1423,18 @@ namespace AIPilotTuning
             F.aimEffort(s) = 0.5f;
             F.targetHeight(s) = Mathf.Max(MinAlt, 150f);
             if (homeAir && TryAirHunt("Heading home")) return;
-            if (Now - homeSince > 8f && !AnyThreatNear(1.1f))
+            // 0.8.17 Escalation: aircraft whose home base sat inside a long-range SAM ring (Stratolance 50 km) circled
+            // the base for up to 40 min waiting for the threat to go away, bled speed in the tight orbit and stalled into
+            // the ground. Once near the base (or after a while) hand over to the stock landing whatever is around.
+            Airbase ab = F.nearestAirbase(s);
+            float dab = ab != null ? Geo.FlatDist(ab.center.position, Me) : float.MaxValue;
+            string why = null;
+            if (Now - homeSince > 8f && !AnyThreatNear(1.1f)) why = "Clear of known threats -> landing";
+            else if (dab < 12000f && Now - homeSince > 3f) why = $"{dab / 1000f:F1} km from base -> landing (threats around, but circling the base is worse)";
+            else if (Now - homeSince > 150f) why = "Heading home 150 s -> landing";
+            if (why != null)
             {
-                SetMode(TMode.None, "Clear of known threats -> landing");
+                SetMode(TMode.None, why);
                 F.ToLanding(s);
             }
         }
@@ -830,11 +1481,17 @@ namespace AIPilotTuning
             WeaponInfo wi = st.WeaponInfo;
             float wr = wi.targetRequirements.maxRange;
             bool moving = t.speed > 3f;
-            if (wi.glideBomb) wr = Mathf.Min(wr, GlideReach(MinAlt + 300f, Mathf.Max(ac.speed, 150f)));
+            if (wi.glideBomb) wr = Glide.Reach(wi, MinAlt + 300f, Mathf.Max(ac.speed, 150f), AltOf(tp));
             float R0 = wr * (moving ? 0.65f : 0.85f);
             bool hunting = t == huntSite || IsNuisance(t);
             bool sam = IsThreat(t) && !hunting;
             float tr = sam ? ThreatRange(t) : 0f;
+            if (MaskedHunt(t) && node.replan && replans < node.maxReplans)
+            {
+                Plugin.Decision(ac, $"ATTACK {t.unitName}: plan a release point behind terrain, pop up, fire a full salvo and turn back into cover");
+                PlanAttack(false, false);
+                return true;
+            }
             Vector3 dir = Geo.Flat(Me - tp).normalized;
             Vector3 p = tp + dir * R0;
             p.y = Geo.Ground(p) + MinAlt + 60f;
@@ -854,7 +1511,7 @@ namespace AIPilotTuning
             planTarget = t; planStation = st; planDirect = true; planR0 = R0; plannedPopup = true; staleSince = -1f;
             planTargetPos = tp;
             attackPoint = p; attackHeight = MinAlt + 60f;
-            repositionDeadline = Now + 150f;
+            repositionDeadline = Now + 150f; repBest = float.MaxValue; repBestAt = Now;
             F.allowTargetAssessment(s) = false;
             if (d < R0 + 2500f)
             {
@@ -864,6 +1521,16 @@ namespace AIPilotTuning
             else
                 SetMode(TMode.Reposition, $"ATTACK {t.unitName} with {wi.weaponName}: fly low to {R0 / 1000f:F1} km from it{(moving ? " (moving target, closer ring)" : "")}, then climb for line of sight and fire ({d / 1000f:F1} km to go)");
             return true;
+        }
+
+        /// Guided missiles (not bombs) left: only these can suppress a SAM. 0.8.29: a Brawler with 4 heavy bombs and no
+        /// missiles left went to SUPPRESS a Boltstrike and died with its bombs aboard.
+        private int SamMissiles()
+        {
+            int n = 0;
+            foreach (WeaponStation w in ac.weaponStations)
+                if (Usable(w) && w.WeaponInfo.missile && !w.WeaponInfo.bomb && !w.WeaponInfo.glideBomb && w.WeaponInfo.effectiveness.antiSurface > 0f) n += w.Ammo;
+            return n;
         }
 
         /// Pick a target, weapon and release point outside known SAM coverage (or, relaxed, the least exposed one).
@@ -888,11 +1555,16 @@ namespace AIPilotTuning
                     bool bomb = wi.bomb || wi.glideBomb;
                     bool hunt = sam && (IsNuisance(u) || suppress || node.sead == "engage" || huntSite == u) && !bomb && Geo.FlatDist(up, Me) < 30000f;
                     float R0 = bomb ? 3500f : wi.targetRequirements.maxRange * (hunt ? 0.9f : 0.85f);
+                    // glide bombs are standoff weapons: plan the release from as far as the bomb glides after a pop-up
+                    // to ~800 m above the target (a Vagrant waited until a few km out)
+                    if (wi.glideBomb) R0 = Mathf.Min(Glide.Reach(wi, 800f, Mathf.Max(ac.speed, 200f), AltOf(up)) * 0.9f, 30000f);
                     // free-fall bombs: start far enough out to line up before the stock bomb run's break-off distance
                     if (Gravity(wi)) R0 = Mathf.Max(R0, BombBreakDist(MinAlt + 60f) + 2500f);
                     // moving target: release closer so the missile still reaches it (stock uses 0.7 x range too)
                     if (!bomb && u.speed > 3f) R0 = wi.targetRequirements.maxRange * 0.65f;
                     bool arm = wi.targetRequirements.minRadar > 0f && u.HasRadarEmission();
+                    bool masked = hunt && !arm && MaskedHunt(u);
+                    if (masked) R0 = Mathf.Min(R0, HuntRing);
                     var rings = new List<KeyValuePair<float, bool>> { new KeyValuePair<float, bool>(R0, false) };
                     if (arm)
                         foreach (float f in new[] { 0.85f, 0.65f, 0.45f })
@@ -907,6 +1579,11 @@ namespace AIPilotTuning
                             Vector3 p = up + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * ring.Key;
                             float g = Geo.Ground(p);
                             p.y = g + (ring.Value ? Mathf.Max(MinAlt + 60f, Mathf.Min(ac.radarAlt, 2500f)) : MinAlt + 60f);
+                            // never in view of a gun air defence inside its reach, not even "least exposed" (0.8.17: Crickets
+                            // planned Lynchpin shots at an Anvil from 3.9 km, inside its 6 km 57 mm guns, and were shredded)
+                            if (GunCovered(p)) continue;
+                            // where our side has been losing aircraft lately (Heat): not a release point
+                            if (Heat.Hot(HQ, p)) continue;
                             int exposed = 0;
                             if (relaxed) exposed = Exposure(p, u);
                             else if (InEnvelope(p, node.envelopeMargin, u, hunt ? u : null) != null) continue;
@@ -926,6 +1603,14 @@ namespace AIPilotTuning
                             float score = bias * opp / (travel + ring.Key) * Mathf.Max(u.definition.value, 0.1f);
                             score /= 1f + 3f * exposed;
                             score *= Memory.Priority(HQ, u);
+                            score *= BombTargeting.Weight(ac, wi, u);
+                            score *= ShipTargeting.Weight(wi, u);
+                            if (masked)
+                            {
+                                // hidden from it down low, in view of it after a short climb
+                                if (!popup) score *= 0.3f;
+                                else if (!Geo.Los(p + Vector3.up * 300f, tgt)) score *= 0.15f;
+                            }
                             if (score > bestScore)
                             {
                                 bestScore = score; bu = u; bst = st; bp = p; bpop = popup;
@@ -940,7 +1625,7 @@ namespace AIPilotTuning
                 PlanAttack(true, false);
                 return;
             }
-            if (bu == null && !relaxed && node.noSafePoint == "suppress" && Memory.MunitionsLeft(ac) >= 4)
+            if (bu == null && !relaxed && node.noSafePoint == "suppress" && SamMissiles() >= 4)
             {
                 Plugin.Decision(ac, $"RE-PLAN: no release point outside SAM coverage, {Memory.MunitionsLeft(ac)} munitions left -> SUPPRESS: attack the covering SAM first, from the least exposed side");
                 PlanAttack(true, true);
@@ -961,7 +1646,7 @@ namespace AIPilotTuning
             planTarget = bu; planStation = bst; attackPoint = bp; plannedPopup = bpop; staleSince = -1f; planDirect = false;
             TrackedPos(bu, out Vector3 ptp); planTargetPos = ptp;
             attackHeight = bp.y - Geo.Ground(bp);
-            repositionDeadline = Now + 150f;
+            repositionDeadline = Now + 150f; repBest = float.MaxValue; repBestAt = Now;
             replans++;
             bool isSam = IsThreat(bu);
             string kind = isSam ? (bpop ? "SEAD (terrain-masked pop-up) on " : "SEAD on ") : "";
@@ -971,6 +1656,8 @@ namespace AIPilotTuning
             SetMode(TMode.Reposition, $"RE-PLAN {replans}: {kind}{bu.unitName} with {bst.WeaponInfo.weaponName} from a release point {Geo.FlatDist(bp, bup) / 1000f:F1} km out, bearing {Geo.Bearing(Me, bp):F0} ({Geo.FlatDist(bp, Me) / 1000f:F1} km away){(relaxed ? ", least exposed" : ", outside every known SAM range")}");
         }
 
+        private float repBest = float.MaxValue, repBestAt;
+
         private void CheckReposition()
         {
             if (Now > repositionDeadline)
@@ -979,6 +1666,15 @@ namespace AIPilotTuning
                 if (replans < node.maxReplans) PlanAttack(false, false); else GiveUp("RE-PLAN limit reached");
                 return;
             }
+            float repD = Geo.FlatDist(attackPoint, Me);
+            if (repD < repBest - 1000f) { repBest = repD; repBestAt = Now; }
+            else if (Now - repBestAt > 60f)
+            {
+                Plugin.Decision(ac, $"Reposition: no closer to the release point in 60 s ({repD / 1000f:F1} km) -> re-planning");
+                if (replans < node.maxReplans) PlanAttack(false, false); else GiveUp("RE-PLAN limit reached");
+                return;
+            }
+            if (ScoutReplan()) return;
             ControlInputs ci = F.controlInputs(s);
             if (ci != null) ci.throttle = 1f;
             F.aimEffort(s) = 0.5f;
@@ -1021,7 +1717,7 @@ namespace AIPilotTuning
                     return;
                 }
             }
-            if (Geo.FlatDist(attackPoint, Me) < 2500f)
+            if (Geo.FlatDist(attackPoint, Me) < (MaskedHunt(t) ? 1500f : 2500f))
             {
                 if (plannedPopup)
                 {
@@ -1075,7 +1771,7 @@ namespace AIPilotTuning
                     lineUpTarget = t; lineUpStation = st;
                     F.SetStockTarget(s, t, st);
                     F.allowTargetAssessment(s) = false;
-                    salvoLeft = 0;
+                    salvoLeft = 0; mixLeft = 0;
                     SetMode(TMode.LineUp, $"{why}LINE UP on {t.unitName} for a {st.WeaponInfo.weaponName} run: {ang:F0} deg off, {Geo.FlatDist(ltp, Me) / 1000f:F1} km");
                     return;
                 }
@@ -1083,7 +1779,7 @@ namespace AIPilotTuning
             F.SetStockTarget(s, t, st);
             F.allowTargetAssessment(s) = false;
             if (mode != TMode.None) SetMode(TMode.None, null);
-            salvoLeft = 0;
+            salvoLeft = 0; mixLeft = 0;
             F.SetMode(s, F.Bombing);
             Plugin.Decision(ac, $"{why}BOMB RUN on {t.unitName} with {st.WeaponInfo.weaponName}: straight and level, release on the ballistic solution");
         }
@@ -1122,7 +1818,14 @@ namespace AIPilotTuning
                 }
                 else
                 {
-                    Plugin.Decision(ac, "Pop-up: no line of sight in time -> egress");
+                    popupFails.TryGetValue(t, out int pf);
+                    popupFails[t] = ++pf;
+                    if (pf >= 2)
+                    {
+                        skipUntil[t] = Now + 180f;
+                        Plugin.Decision(ac, $"Pop-up: no shot in time, {pf} pop-ups on {t.unitName} came to nothing -> skip it for 3 min, egress");
+                    }
+                    else Plugin.Decision(ac, "Pop-up: no line of sight in time -> egress");
                     StartEgress(ClosestThreat());
                 }
             }
@@ -1143,22 +1846,55 @@ namespace AIPilotTuning
                 dest = Me + (to * 0.5f + side * 0.866f) * 3000f;
             }
             F.destination(s) = dest.ToGlobalPosition();
+            if (Overshot(t, tp, d)) return;
             if (d > popupStation.WeaponInfo.targetRequirements.maxRange) return;
             // climb for line of sight, but keep terrain following on (the autopilot looks ahead for ridges) and cap the
             // climb: past ~1.5 km above ground more height rarely buys a view, it only exposes us
             float ceiling = Mathf.Clamp(d * 0.08f, 300f, 1500f);
             bool glide = popupStation.WeaponInfo.glideBomb;
             // glide bombs need height (or speed) to reach: stock rule (height + v^2 x 0.03) / distance > 0.2
-            if (glide) ceiling = Mathf.Clamp(0.2f * d * 1.1f - ac.speed * ac.speed * 0.03f + 150f, ceiling, 4000f);
+            if (glide)
+            {
+                // climb only as high as the bomb needs to glide the distance (its own aerodynamics, Glide.cs)
+                float above = 4000f;
+                for (float hh = 100f; hh <= 4000f; hh += 100f)
+                    if (Glide.Reach(popupStation.WeaponInfo, hh, ac.speed, AltOf(tp)) > d * 1.1f) { above = hh; break; }
+                ceiling = Mathf.Clamp(above - (Geo.Ground(Me) - tp.y) + 100f, ceiling, 4000f);
+            }
             F.targetHeight(s) = Mathf.Min(ac.radarAlt + 60f, Mathf.Max(ceiling, MinAlt));
             F.followTerrain(s) = true;
             if ((popupStation.WeaponInfo.overHorizon || Geo.Los(Me, tp + Vector3.up * 2f)) && Vector3.Angle(tp - Me, ac.transform.forward) < popupStation.WeaponInfo.targetRequirements.minAlignment * node.earlyReleaseAngle
-                && (!glide || GlideReach(Me.y - tp.y, ac.speed) > d * 1.05f))
+                && (!glide || Glide.Reach(popupStation.WeaponInfo, Me.y - tp.y, ac.speed, AltOf(tp)) > d * 1.05f))
             {
                 Plugin.Decision(ac, $"Pop-up: line of sight on {t.unitName} at {d / 1000f:F1} km{(glide ? $", {ac.radarAlt:F0} m up: enough height to glide there" : "")} -> {(glide ? "release" : "fire")}");
                 SetMode(TMode.None, null);
                 QuickRelease(popupStation, t, true);
             }
+        }
+
+        /// 0.8.17: a Vagrant started glide-bomb pop-ups 3.5 km from a target at 950 km/h with it off the nose, flew past
+        /// it without a release cone, timed out, egressed and re-planned the same thing 5 times. Close in with the target
+        /// well off the nose and nothing else's reach on us: extend straight out and come back for a proper run.
+        private bool Overshot(Unit t, Vector3 tp, float d)
+        {
+            if (Now - overshootCheck < 0.5f && Now >= overshootCheck) return false;
+            overshootCheck = Now;
+            TargetRequirements tr = popupStation.WeaponInfo.targetRequirements;
+            float ang = Vector3.Angle(Geo.Flat(tp - Me), Geo.Flat(ac.transform.forward));
+            float turnR = ac.speed * ac.speed / (9.81f * 4f);
+            if (ang < Mathf.Max(tr.minAlignment * node.earlyReleaseAngle, 45f) || d > Mathf.Max(tr.maxRange * 0.6f, turnR * 2f)) return false;
+            reattacks.TryGetValue(t, out int n);
+            if (n >= 2 || InEnvelope(Me, 1f, t) != null) return false;
+            reattacks[t] = n + 1;
+            extendFrom = tp;
+            Vector3 away = Geo.Flat(Me - tp);
+            away = away.sqrMagnitude > 1f ? away.normalized : Geo.Flat(ac.transform.forward).normalized;
+            extendDir = (Geo.Flat(ac.transform.forward).normalized * 0.5f + away).normalized;
+            extendDist = Mathf.Clamp(Mathf.Max(tr.maxRange * 0.85f, turnR * 2.5f + 1500f), 3000f, 9000f);
+            extendTarget = t;
+            extendPopup = popupStation;
+            SetMode(TMode.Extend, $"RE-ATTACK: {t.unitName} is {ang:F0} deg off the nose at {d / 1000f:F1} km, too close to turn onto it -> extend to {extendDist / 1000f:F1} km, then come back for a straight run");
+            return true;
         }
 
         private bool NextPassTarget(Unit done)
@@ -1290,6 +2026,74 @@ namespace AIPilotTuning
             }
         }
 
+        // ------------------------------------------------------------------ scouting ahead on the way to a target
+        private float scoutTryAt = -100f, scoutStart = -1f, scoutSeenAt = -100f, scoutUntil = -100f, scoutCheckAt = -100f;
+        private WeaponStation scoutStation;
+
+        /// On the way to a target, send an Eyeball down its bearing so the air defence around it is known before we get
+        /// there: nose toward the area and level or up, from a spot no known air defence can see. Steers while true.
+        private bool ApproachScout()
+        {
+            if (scoutStart < 0f)
+            {
+                if (Now - scoutTryAt < 1f || Now - lastEyeball < node.eyeballInterval || planTarget == null) return false;
+                scoutTryAt = Now;
+                if (F.Evade(s) != F.EvadeNone) return false;
+                scoutStation = null;
+                foreach (WeaponStation ws in ac.weaponStations)
+                    if (ws != null && ws.Ammo > 0 && IsScanner(ws.WeaponInfo)) { scoutStation = ws; break; }
+                if (scoutStation == null) return false;
+                float reach = scoutStation.WeaponInfo.targetRequirements.maxRange * Scout.Reach;
+                float d = Geo.FlatDist(planTargetPos, Me);
+                if (d > reach || d < scoutStation.WeaponInfo.targetRequirements.minRange * 2f) return false;
+                if (Vector3.Angle(Geo.Flat(planTargetPos - Me), Geo.Flat(ac.transform.forward)) > 60f) return false; // the turn would take too long, wait for a better moment
+                Vector3 ahead = Me + Geo.Flat(planTargetPos - Me).normalized * 1500f;
+                ahead.y = Geo.Ground(ahead) + Mathf.Max(ac.radarAlt, 150f);
+                if (InEnvelope(Me, 1f) != null || InEnvelope(ahead, 1f) != null) return false;
+                scoutStart = scoutSeenAt = Now;
+                Plugin.Decision(ac, $"Scouting ahead: turn toward {planTarget.unitName}, {d / 1000f:F1} km (scout reach {reach / 1000f:F1} km), {Vector3.Angle(Geo.Flat(planTargetPos - Me), Geo.Flat(ac.transform.forward)):F0} deg off the nose");
+            }
+            Vector3 to = Geo.Flat(planTargetPos - Me);
+            // clearing the ridge shows us for a moment, a site needs longer than that to track and fire: only a long look calls it off
+            if (InEnvelope(Me, 1f) == null) scoutSeenAt = Now;
+            bool stop = scoutStation == null || scoutStation.Ammo <= 0 || Now - scoutStart > 10f || F.Evade(s) != F.EvadeNone || Now - scoutSeenAt > 5f;
+            if (!stop && Vector3.Angle(to, Geo.Flat(ac.transform.forward)) < 6f && (Now - scoutStart > 7f || !Scout.TooSteep(ac, planTargetPos)) && Scout.Launch(ac, scoutStation, planTargetPos, $"ahead of our attack on {planTarget.unitName}"))
+            {
+                lastEyeball = Now;
+                scoutUntil = Now + 60f;
+                scoutKnown = InEnvelope(attackPoint, node.envelopeMargin, planTarget, planTarget == huntSite ? planTarget : null); // cover the plan already accepted
+                stop = true;
+            }
+            else if (stop)
+            {
+                lastEyeball = Now - node.eyeballInterval + 15f; // no luck here: try again in 15 s
+                Unit see = InEnvelope(Me, 1f);
+                string why = F.Evade(s) != F.EvadeNone ? "missile inbound" : Now - scoutSeenAt > 5f && see != null ? $"{see.unitName} has seen us for 5 s" : $"no launch in {Now - scoutStart:F0} s, {Vector3.Angle(to, Geo.Flat(ac.transform.forward)):F0} deg off, nose {Mathf.Asin(Mathf.Clamp(ac.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg:F0} deg, ready {scoutStation != null && scoutStation.Ready()}";
+                Plugin.Decision(ac, $"Scouting ahead called off: {why}");
+            }
+            if (stop) { scoutStart = -1f; return false; }
+            // level when the way is clear, else just enough nose-up to clear the ridge: the lower it flies, the more ground it sees
+            float slope = Mathf.Clamp(Scout.SlopeNeeded(Me, to, Scout.ClearDist(Me, planTargetPos)) + 0.03f, 0.02f, 0.6f);
+            F.destination(s) = (Me + to.normalized * 3000f + Vector3.up * 3000f * slope).ToGlobalPosition();
+            F.aimEffort(s) = 0.8f;
+            if (Vector3.Angle(to, Geo.Flat(ac.transform.forward)) < 30f) F.targetHeight(s) = Scout.PathClear(ac, planTargetPos) ? ac.radarAlt : ac.radarAlt + 1000f * slope; // terrain following holds the nose level otherwise
+            return true;
+        }
+
+        /// The scout has found air defence that covers the planned release point: plan again with the new picture.
+        private bool ScoutReplan()
+        {
+            if (Now > scoutUntil || Now - scoutCheckAt < 3f || planTarget == null || replans >= node.maxReplans) return false;
+            scoutCheckAt = Now;
+            Unit cover = InEnvelope(attackPoint, node.envelopeMargin, planTarget, planTarget == huntSite ? planTarget : null);
+            if (cover == null || cover == scoutKnown) return false;
+            scoutKnown = cover;
+            Plugin.Decision(ac, $"SCOUT: {cover.unitName} covers our release point on {planTarget.unitName} -> plan again");
+            PlanAttack(false, false);
+            return true;
+        }
+        private Unit scoutKnown;
+
         // ------------------------------------------------------------------ armed reconnaissance
         private GlobalPosition reconGoalG;
         private Vector3 reconGoal => reconGoalG.ToLocalPosition();
@@ -1358,7 +2162,7 @@ namespace AIPilotTuning
             if (!node.armedRecon || Memory.MunitionsLeft(ac) <= 0 || !HasStrikeMunitions()) return false;
             // balance: never start a search from inside known air defence (typical right after take-off from a
             // contested base): get out first, the search starts once we are clear
-            Unit inside = InEnvelope(Me, 1f);
+            Unit inside = InEnvelope(Me, 1f, skipShips: true);
             if (inside != null && Now - reconEgressAt > 30f)
             {
                 reconEgressAt = Now;
@@ -1403,7 +2207,7 @@ namespace AIPilotTuning
                 reconEndAt = Now;
                 float fd = TrackedPos(t, out Vector3 ftp) ? Geo.FlatDist(ftp, Me) : 0f;
                 // found it from inside known air defence: shoot now if we already can, else get out and attack from outside
-                Unit cover = InEnvelope(Me, 1f);
+                Unit cover = InEnvelope(Me, 1f, skipShips: true);
                 if (cover != null)
                 {
                     ReleaseOption best = null;
@@ -1447,13 +2251,14 @@ namespace AIPilotTuning
                 Vector3 g = reconGoal;
                 float d = Geo.FlatDist(g, Me);
                 WeaponInfo wi = eb.WeaponInfo;
-                bool inReach = d < wi.targetRequirements.maxRange * 1.3f && d > wi.targetRequirements.minRange * 2f;
+                bool inReach = d < wi.targetRequirements.maxRange * Scout.Reach && d > wi.targetRequirements.minRange * 2f;
                 if (inReach && InEnvelope(Me, 1f) == null)
                 {
                     eyeballAiming = true;
-                    F.destination(s) = (Me + Geo.Flat(g - Me).normalized * 3000f + Vector3.up * 150f).ToGlobalPosition();
+                    F.destination(s) = (Me + Geo.Flat(g - Me).normalized * 3000f + Vector3.up * 3000f * Mathf.Clamp(Scout.SlopeNeeded(Me, g - Me, Scout.ClearDist(Me, g)) + 0.03f, 0.02f, 0.6f)).ToGlobalPosition();
                     float off = Vector3.Angle(Geo.Flat(g - Me), Geo.Flat(ac.transform.forward));
-                    if (off < 4f && Scout.Launch(ac, eb, g, $"toward {reconGoalName}")) { lastEyeball = Now; eyeballAiming = false; }
+                    if (off < 30f && !Scout.PathClear(ac, g)) F.targetHeight(s) = ac.radarAlt + 100f;
+                    if (off < 4f && !Scout.TooSteep(ac, g) && Scout.Launch(ac, eb, g, $"toward {reconGoalName}")) { lastEyeball = Now; eyeballAiming = false; }
                     return;
                 }
             }
@@ -1471,6 +2276,9 @@ namespace AIPilotTuning
             launchedSinceCheck = false;
             SelfDefence();
             LaserOnStation();
+            int prevM = prevStock;
+            prevStock = m;
+            if (CheckCleanupPass(prevM, m, target, st)) return;
 
             // laser-guided: wait until the missile is actually off the rail, guide it in, then egress if still exposed.
             // (Egressing the moment the shot was ordered cancelled it before launch: an approach / break-off loop.)
@@ -1523,7 +2331,7 @@ namespace AIPilotTuning
             }
 
             // after a normal launch with threats around: next target in the same pass, else egress
-            if (launched && st != null && target != null && m == F.UsingMissiles && salvoLeft <= 0 && AnyThreatNear(1.3f) && !Standoff(st))
+            if (launched && st != null && target != null && m == F.UsingMissiles && salvoLeft <= 0 && mixLeft <= 0 && AnyThreatNear(1.3f) && !Standoff(st))
             {
                 if (Attacks(target) > Need(st, target) && !NextPassTarget(target))
                 {
@@ -1643,12 +2451,13 @@ namespace AIPilotTuning
 
         /// Stock glide-bomb release rule: (height above the target + v^2 x 0.03) / distance > 0.2.
         internal static float GlideReach(float heightAbove, float speed) => Mathf.Max(heightAbove + speed * speed * 0.03f, 0f) / 0.2f;
+        private static float AltOf(Vector3 local) => local.ToGlobalPosition().AsVector3().y;
 
-        // ------------------------------------------------------------------ laser-guided: saturation (simulation default)
+        // ------------------------------------------------------------------ laser-guided: saturation 
         private float lgLast = -100f;
 
         /// Stock guides one laser missile at a time (it only fires when none is in flight). Against point defence the
-        /// simulation fires the rest of what the target needs 0.4 s apart while the laser is on it.
+        /// the plugin fires the rest of what the target needs 0.4 s apart while the laser is on it.
         private void LaserSaturation()
         {
             if (F.Mode(s) != F.UsingLaserGuided || mode != TMode.None || Now - lgLast < 0.4f) return;
@@ -1705,7 +2514,7 @@ namespace AIPilotTuning
             string t = F.currentTarget(s) != null ? F.currentTarget(s).unitName : "-";
             string w = ac.weaponManager.currentWeaponStation?.WeaponInfo != null ? ac.weaponManager.currentWeaponStation.WeaponInfo.weaponName : "-";
             string layer = mode != TMode.None ? mode.ToString() : F.ModeName(F.Mode(s));
-            if (salvoLeft > 0) layer += $" (salvo {salvoLeft})";
+            if (salvoLeft + mixLeft > 0) layer += $" (salvo {salvoLeft + mixLeft})";
             if (huntSite != null) layer += $", hunting {huntSite.unitName}";
             return $"{layer} | target {t} | weapon {w}";
         }
