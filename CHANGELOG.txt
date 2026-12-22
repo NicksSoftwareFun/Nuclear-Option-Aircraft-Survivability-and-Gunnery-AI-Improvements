@@ -1,7 +1,7 @@
 Changelog
 =========
 
-## v0.8.33 (prerelease)
+## v0.8.33
 Survival:
 - Reacts to gunfire aimed at it (seen within human reaction time), not only to missiles: shoots back, releases early or breaks off.
 - Release points in view of gun air defence inside its reach are refused unless terrain hides the approach.

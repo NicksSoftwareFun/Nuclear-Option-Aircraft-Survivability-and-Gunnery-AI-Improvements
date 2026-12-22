@@ -1,4 +1,4 @@
-Prerelease of Aircraft Survivability and Gunnery AI Improvements for Nuclear Option 0.35.2 (BepInEx 5).
+First full release of Aircraft Survivability and Gunnery AI Improvements for Nuclear Option 0.35.2 (BepInEx 5).
 
 Install: put AIPilotTuning.dll in Nuclear Option\BepInEx\plugins\ (replace the old one).
 Toggle: Settings > Gameplay > "Improved AI pilots". F8 while spectating an AI aircraft shows its decision log (closed by default). Full log: BepInEx\AIPilotTuning.log.
