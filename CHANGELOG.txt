@@ -1,0 +1,16 @@
+Changelog
+=========
+
+## v0.8.4 (prerelease)
+First public prerelease.
+- Threat-aware attack planning: release points outside known SAM rings, terrain masking, pop-up attacks, low egress away from threats.
+- Missile defence: skill-scaled reactions, proper radar beaming with ECM timing, IR beaming with flares, helicopter notching.
+- Standoff weapons fired from standoff; saturation only against real point defence; high-value or AAM-less aircraft go home after a standoff release.
+- Laser-guided time on station used to bring other weapons onto nearby targets.
+- Gravity bombs line up before release.
+- Gun runs lead air and ground targets; only the selected gun fires (no more linked guns with mismatched ballistics).
+- Dedicated gun runs for gun-pod aircraft and the Brawler's cannon.
+- Eyeball Mk2 launched down radar-warning bearings, nose level or up.
+- Aircraft with AAMs stay to fight nearby enemy aircraft instead of landing.
+- Attack helicopters escort convoys or fly armed reconnaissance; transports route around known air defences and pick safer landing zones.
+- Settings > Gameplay "Improved AI pilots" toggle, BepInEx\AIPilotTuning.log, F8 spectator log window (closed by default).

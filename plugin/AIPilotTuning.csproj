@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>AIPilotTuning</AssemblyName>
+    <RootNamespace>AIPilotTuning</RootNamespace>
+    <Version>0.8.4</Version>
+    <Authors>NicksSoftwareFun</Authors>
+    <Company>NicksSoftwareFun</Company>
+    <Product>Aircraft Survivability and Gunnery AI Improvements</Product>
+    <LangVersion>latest</LangVersion>
+    <Optimize>true</Optimize>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Game install folder. Override with -p:GameDir="..." if Nuclear Option is installed elsewhere. -->
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
+    <!-- Put copies of the game DLLs in plugin\lib to build without the game installed. -->
+    <ManagedDir Condition="'$(ManagedDir)' == '' And Exists('lib\Assembly-CSharp.dll')">lib</ManagedDir>
+    <ManagedDir Condition="'$(ManagedDir)' == ''">$(GameDir)\NuclearOption_Data\Managed</ManagedDir>
+    <BepInExDir Condition="'$(BepInExDir)' == '' And Exists('lib\BepInEx.dll')">lib</BepInExDir>
+    <BepInExDir Condition="'$(BepInExDir)' == ''">$(GameDir)\BepInEx\core</BepInExDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Mirage.dll" Private="false" />
+    <Reference Include="$(BepInExDir)\BepInEx.dll" Private="false" />
+    <Reference Include="$(BepInExDir)\0Harmony.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\netstandard.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
+  </ItemGroup>
+</Project>

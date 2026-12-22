@@ -1,0 +1,9 @@
+bin/
+obj/
+out/
+lib/
+plugin/lib/
+plugin/bin/
+plugin/obj/
+*.user
+.vs/
