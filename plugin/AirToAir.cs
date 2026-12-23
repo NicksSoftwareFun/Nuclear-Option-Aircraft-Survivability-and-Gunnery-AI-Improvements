@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// Air-to-air: shots inside an aspect-based no-escape range instead of at maximum range,
+    /// Air-to-air, from the simulation: shots inside an aspect-based no-escape range instead of at maximum range,
     /// crank after an air-to-air shot so the enemy's reply has to fly further, and self-defence shots at enemy
     /// fighters our side tracks while we are busy with something else (0.8x range, at most 2 in flight, 6 s apart).
     internal partial class Brain
@@ -75,6 +75,7 @@ namespace AIPilotTuning
 
         private bool TryAirHunt(string why)
         {
+            if (Nuke.Sortie(ac)) return false;
             if (Now - airHuntAt < 20f || !AirTargetNear(ac, out Unit u, out float d, out WeaponStation aam)) return false;
             // 0.8.17: a Hammerhead went home -> AIR hunt -> broke off from a SAM -> home 16 times in 40 min without a shot.
             // Two hunts with no missile fired in between and we go home for good.
@@ -120,14 +121,14 @@ namespace AIPilotTuning
         // Skill 0.5-1: rear quarter inside 6 km or anything inside 3 km. Below 0.5: stock (fires at max range).
         private string IrShotBlock(WeaponInfo wi, Unit t, Vector3 tp, float d)
         {
-            if (wi == null || !Memory.IsIR(wi) || !(t is Aircraft) || ac.skill < 0.5f - 1e-4f) return null;
+            if (!Tune.IrDiscipline.Value || wi == null || !Memory.IsIR(wi) || !(t is Aircraft) || ac.skill < 0.5f - 1e-4f) return null;
             float aspect = 90f;
             if (t.rb != null && t.rb.linearVelocity.sqrMagnitude > 100f)
                 aspect = Vector3.Angle(Geo.Flat(t.rb.linearVelocity), Geo.Flat(Me - tp)); // 0 = its nose on us, 180 = we sit on its tail
             bool high = ac.skill >= 1f - 1e-4f;
-            float rear = high ? 4000f : 6000f, snap = high ? 2000f : 3000f;
+            float rear = (high ? Tune.IrRearKmHigh.Value : Tune.IrRearKmMid.Value) * 1000f, snap = (high ? Tune.IrSnapKmHigh.Value : Tune.IrSnapKmMid.Value) * 1000f;
             if (d <= snap) return null;
-            if (aspect >= 120f && d <= rear) return null;
+            if (aspect >= Tune.IrRearAspect.Value && d <= rear) return null;
             return $"{wi.weaponName} at {d / 1000f:F1} km, aspect {aspect:F0} deg: IR only from the rear quarter inside {rear / 1000f:F0} km or inside {snap / 1000f:F0} km (flares)";
         }
 

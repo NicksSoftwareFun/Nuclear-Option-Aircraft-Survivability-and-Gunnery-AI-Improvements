@@ -51,7 +51,8 @@ namespace AIPilotTuning
             foreach (var kv in hq.trackingDatabase)
             {
                 if (!kv.Value.TryGetUnit(out Unit u) || u == null || u.disabled || u is Missile || u.NetworkHQ == null || u.NetworkHQ == hq) continue;
-                if (u.definition == null || (u.definition.roleIdentity.antiAir < 0.3f && !(u is Ship))) continue; // 0.8.29: a Medusa held station inside a Shard's reach
+                if (u.definition == null || (u.definition.roleIdentity.antiAir < 0.3f && !(u is Ship))) continue;
+                if (Nuke.ExpectedDead(hq, u)) continue; // 0.8.57: saturation shots in the air, a nuke run is committing // 0.8.29: a Medusa held station inside a Shard's reach
                 float range;
                 bool fighter = u is Aircraft;
                 if (fighter)
@@ -120,7 +121,8 @@ namespace AIPilotTuning
         internal static float SiteRange(Unit u)
         {
             float own = SurfaceRange(u);
-            if (u == null || !(u.radar is Radar) || u.NetworkHQ == null) return own;
+            // 0.8.64: a ship is listed with its own weapons; a Shard next to a destroyer showed the destroyer's 50 km reach
+            if (u == null || u is Ship || !(u.radar is Radar) || u.NetworkHQ == null) return own;
             float now = Time.timeSinceLevelLoad;
             if (siteCache.TryGetValue(u, out var c) && now - c.Key < 5f && now >= c.Key) return Mathf.Max(own, c.Value);
             float best = 0f;
@@ -181,7 +183,7 @@ namespace AIPilotTuning
         private static readonly System.Reflection.FieldInfo laserPower = AccessTools.Field(typeof(Laser), "power");
 
         /// Gun and laser channels that can shoot down munitions. Ground vehicles carry them on turrets, which are not in
-        /// Unit.weaponStations, so read the Gun/Laser components directly.
+        /// Unit.weaponStations, so read the Gun/Laser components directly (same model as the offline sim).
         private static List<PdChannel> Channels(Unit u)
         {
             if (u.definition != null && pdChannels.TryGetValue(u.definition, out var list)) return list;
@@ -336,6 +338,9 @@ namespace AIPilotTuning
     {
         private static readonly AccessTools.FieldRef<GroundVehicle, bool> gvMobile = AccessTools.FieldRefAccess<GroundVehicle, bool>("mobile");
 
+        internal static bool AntiShip(WeaponInfo wi) => wi != null && wi.missile && wi.targetRequirements.maxAltitude > 0f && wi.targetRequirements.maxAltitude <= 60f
+                            && wi.targetRequirements.maxRange >= 50000f && wi.effectiveness.antiRadar < 0.5f;
+
         internal static float Weight(WeaponInfo wi, Unit u)
         {
             if (wi == null || wi.gun || wi.jammer) return 1f;
@@ -353,7 +358,8 @@ namespace AIPilotTuning
             if (wi.effectiveness.antiRadar >= 0.5f) return 3f;
             float reach = wi.targetRequirements.maxRange;
             if (reach >= shipReach * 0.95f) return 3f;
-            return 0.2f;
+            // 0.8.64 a mixed-load strike aircraft whose weapon the ship outranges works the land targets
+            return 0.02f;
         }
     }
 
@@ -370,8 +376,47 @@ namespace AIPilotTuning
                 float d = Vector3.Distance(ac.transform.position, u.transform.position);
                 return d < 5000f ? 8f : d < 10000f ? 4f : d < 25000f ? 2.5f : 1.5f; // right below us beats even a hunted SAM (x6)
             }
+            if (BombSead.Ok(ac, wi, u)) return 2f;
             if (Memory.SurfaceRange(u) > Memory.MinorAaRing) return 0.3f;
             return 1f;
+        }
+    }
+
+    /// 0.8.67 (Reprisal): Revokers with GPO-500s never went for the R9 Stratolance that later killed 9 aircraft.
+    /// A fast jet with free-fall bombs may attack a long-range radar SAM through a low approach that terrain hides from it,
+    /// when the SAM is quiet (not radiating) or our side has been losing aircraft around it. Other threats on the way still
+    /// count (the release point must be outside every other known ring), so the outer layer still goes first.
+    internal static class BombSead
+    {
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Aircraft, float[]> logT = new System.Runtime.CompilerServices.ConditionalWeakTable<Aircraft, float[]>();
+
+        internal static bool Ok(Aircraft ac, WeaponInfo wi, Unit u)
+        {
+            if (ac == null || wi == null || !wi.bomb || wi.glideBomb || wi.nuclear || u == null || u.disabled || u is Ship || u is Aircraft || u is Missile) return false;
+            if (ac.skill < 1f || Water.Light(ac) || u.definition == null || u.definition.roleIdentity.antiAir < 0.3f) return false;
+            float reach = Memory.SurfaceRange(u);
+            if (reach < 15000f) return false;
+            FactionHQ hq = ac.NetworkHQ;
+            if (hq == null || !hq.TryGetKnownPosition(u, out GlobalPosition g)) return false;
+            Vector3 p = g.ToLocalPosition();
+            bool quiet = !u.HasRadarEmission();
+            bool losses = false;
+            for (int k = 0; k < 8 && !losses; k++)
+            {
+                float a = k * Mathf.PI / 4f;
+                foreach (float f in new[] { 0.25f, 0.5f })
+                    if (Heat.Hot(hq, p + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * reach * f)) { losses = true; break; }
+            }
+            Brain b = Brain.Of(ac);
+            bool hunted = b != null && b.huntSite == u;
+            if (!quiet && !losses && !hunted) return false;
+            float[] lt = logT.GetValue(ac, x => new[] { -100f });
+            if (Time.timeSinceLevelLoad - lt[0] > 60f)
+            {
+                lt[0] = Time.timeSinceLevelLoad;
+                Plugin.Decision(ac, $"BOMB SEAD: {u.unitName} (reach {reach / 1000f:F0} km) is a target for our {wi.weaponName}: {(quiet ? "quiet, not radiating" : losses ? "our side is losing aircraft around it" : "it keeps shooting at us")} -> low approach hidden by terrain, bomb it");
+            }
+            return true;
         }
     }
 
@@ -385,6 +430,7 @@ namespace AIPilotTuning
             // Eyeball Mk.II style scouts are launched blind on a bearing, never at a target
             if (Brain.IsScanner(weaponStation?.WeaponInfo)) { __result = new OpportunityThreat(0f, __result.threat); return; }
             if (!trackingInfo.TryGetUnit(out Unit u) || u == null) return;
+            if (Nuke.Gate(ac, weaponStation, u, ref __result)) return;
             float p = Memory.Priority(ac.NetworkHQ, u);
             Brain b = Brain.Of(ac);
             if (b != null && b.huntSite == u) p *= 6f;
@@ -392,9 +438,13 @@ namespace AIPilotTuning
             p *= HeloBrain.EscortWeight(ac, trackingInfo);
             p *= Guns.Weight(ac, weaponStation, u);
             p *= ShipTargeting.Weight(weaponStation?.WeaponInfo, u);
+            p *= HeloShips.Weight(ac, weaponStation?.WeaponInfo, u);
             p *= BombTargeting.Weight(ac, weaponStation?.WeaponInfo, u);
             // the site that just fired at us and that we can reach: shoot back (overrides the escort radius)
             if ((b != null && b.shootBackTarget == u && Time.timeSinceLevelLoad < b.shootBackUntil) || HeloBrain.IsShooter(ac, u)) p = Mathf.Max(p, 1f) * 6f;
+            p *= Bases.Weight(ac, weaponStation?.WeaponInfo, u);
+            p *= BombInfra.Weight(ac, weaponStation?.WeaponInfo, u);
+            p *= Water.Weight(ac, weaponStation?.WeaponInfo, u, __result.opportunity * p);
             if (p != 1f) __result = new OpportunityThreat(__result.opportunity * p, __result.threat);
         }
     }

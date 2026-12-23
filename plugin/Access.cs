@@ -130,7 +130,7 @@ namespace AIPilotTuning
             return q.ToGlobalPosition().y > 1f;
         }
 
-        /// Ignus, a narrow island chain: an armed-recon search point around a goal on land must not hang out
+        /// (Ignus, a narrow island chain): an armed-recon search point around a goal on land must not hang out
         /// over the sea. Pull it back toward the goal until it is over land; a goal at sea (ships) keeps its points.
         internal static Vector3 LandLeg(Vector3 goal, Vector3 p)
         {

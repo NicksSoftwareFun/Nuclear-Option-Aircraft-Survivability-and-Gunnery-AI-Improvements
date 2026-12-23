@@ -213,6 +213,9 @@ namespace AIPilotTuning
                 {
                     if (b != null) Edge.TurnCommit(ac, b, ref toDestination);
                     bool missile = b != null ? F.Evade(b.s) != F.EvadeNone : false;
+                    if (b != null && Plugin.Active(ac) && Nuke.Egress(ac, ref toDestination)) { }
+                    else if (b != null && Plugin.Active(ac) && Nuke.Sortie(ac)) Bomb.RunIn(ac, F.currentTarget(b.s), ref toDestination);
+                    else if (b != null && Plugin.Active(ac)) Bases.Depart(ac, ref toDestination, missile);
                     Edge.Guard(ac, ref toDestination, missile, b != null ? F.currentTarget(b.s) : null);
                 }
                 catch (System.Exception e) { Plugin.Warn("map edge / turn commit", e); }

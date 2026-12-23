@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// Behaviour settings for one skill level. Values come from the tuned skill nodes:
+    /// Behaviour settings for one skill level. Values come from the tuned simulation nodes (nodes_v4):
     /// effective skill = unit skill x faction air skill multiplier; an aircraft uses the highest node at or below its skill.
     internal class Node
     {
@@ -40,7 +40,7 @@ namespace AIPilotTuning
         public bool turnForCover;    // after a shot or with a radar missile inbound, turn to the nearest terrain cover
         public bool irBeam;          // turn side-on to IR missiles so flares work
         public bool ecmDenial;       // pulse ECM against a SAM radar tracking us when we happen to be on its beam
-        // air to air (defensive AAM shots; the effective enemy fighter shot from 70% range and cranked)
+        // air to air (simulation: defensive AAM shots; the effective enemy fighter shot from 70% range and cranked)
         public float a2aShot = 1f;   // fraction of max range for a closing target (1 = stock: fire at max range)
         public bool a2aCrank;        // crank off the target after an air-to-air shot
         public bool selfDefence = true; // shoot tracked enemy fighters in our envelope while busy with something else

@@ -54,11 +54,14 @@ namespace AIPilotTuning
         private bool registered;
 
         internal const float EscortRadius = 1000f, EscortEngage = 10000f;
-        // user bug report: helicopters swarmed onto convoy escort and stayed up for the whole match, holding AI
+        // helicopters swarmed onto convoy escort and stayed up for the whole match, holding AI
         // slots meant for fixed-wing aircraft. Escort only when the convoy is in danger (our side knows an enemy unit within
         // 15 km of it, or an enemy aircraft within 30 km), and only one helicopter per convoy: when another helicopter of our
         // side already escorts within 3 km of it, fly armed reconnaissance instead.
-        internal const float DangerGround = 15000f, DangerAir = 30000f, EscortShare = 5000f, EscortHold = 150f;
+        internal static float DangerGround => Tune.EscortDangerGroundKm.Value * 1000f;
+        internal static float DangerAir => Tune.EscortDangerAirKm.Value * 1000f;
+        internal static float EscortShare => Tune.EscortShareKm.Value * 1000f;
+        internal static float EscortHold => Tune.EscortHoldS.Value;
         private static readonly List<HeloBrain> escorts = new List<HeloBrain>();
         private float escortLog = -100f, lastDanger = -1000f;
 
@@ -174,6 +177,22 @@ namespace AIPilotTuning
                 Plugin.Decision(ac, $"FIGHT THROUGH {(m != null ? m.GetWeaponInfo()?.weaponName : "missile")} (IR): paced flares, nose stays on {t.unitName}, keep firing (radar missiles still get notched)");
             }
             return true;
+        }
+
+        // 0.8.70 (Terminal Control, Chicane #786): an escorting helicopter kept going back to its post while a Linebreaker
+        // fired IR SAMs at it every 5 s. A second launch from the same ground or ship launcher within 60 s, while we escort
+        // and are not shooting back at it, gives up the post for 2 minutes.
+        private readonly Dictionary<Unit, float> lastLaunchFrom = new Dictionary<Unit, float>();
+        private float escortBlockUntil = -1f;
+
+        internal void EscortUnderFire(Unit owner)
+        {
+            if (owner == null || owner is Aircraft || node == null) return;
+            bool second = lastLaunchFrom.TryGetValue(owner, out float t0) && Now - t0 < 60f;
+            lastLaunchFrom[owner] = Now;
+            if (!second || mode != HMode.Escort || H.currentTarget(s) == owner) return;
+            escortBlockUntil = Now + 120f;
+            SetMode(HMode.None, $"ESCORT dropped: {owner.unitName} has fired at us twice in 60 s at our post and we can't shoot back -> leave the post for 2 min");
         }
 
         /// The ground or ship launcher that just fired at us is inside the range of something we carry: make it the target.
@@ -459,7 +478,13 @@ namespace AIPilotTuning
                 node = n;
             }
             int m = LogMode();
-            bool convoy = node.armedRecon && Armed() && FindConvoy(out convoyC, out convoyH, out convoyN);
+            bool convoy = Now > escortBlockUntil && node.armedRecon && Armed() && FindConvoy(out convoyC, out convoyH, out convoyN);
+            // 0.8.64 a convoy across more open water than the crossing limit is not ours to escort
+            if (convoy && Geo.FlatDist(convoyC, Me) > 3000f && !HeloReach.SameGroup(Me, convoyC) && Water.Km(Me, convoyC) > Tune.HeloMaxWaterCrossKm.Value)
+            {
+                if (Now - escortLog > 30f) { escortLog = Now; Plugin.Decision(ac, $"ESCORT declined: the convoy is across {Water.Km(Me, convoyC):F1} km of open water"); }
+                convoy = false;
+            }
             if (convoy)
             {
                 HeloBrain other = OtherEscort(convoyC);
@@ -564,6 +589,7 @@ namespace AIPilotTuning
                     H.timeWithoutTarget(s) = 0f;
                     return;
                 }
+                if (Plugin.Active(ac) && HeloReach.NothingInReach(ac, out string farWhy) && (reconSpent || !Brain.ReconGoal(ac, out Vector3 rg, out _) || !HeloReach.SameGroup(Me, rg))) { HeloReach.GoHome(ac, H.pilot(s), farWhy); return; }
                 if (ReconTick()) { H.timeWithoutTarget(s) = 0f; return; }
             }
             else if (mode == HMode.Recon && m != H.NoTarget && ct != null)
@@ -593,13 +619,38 @@ namespace AIPilotTuning
                 }
                 if (!Brain.ReconGoal(ac, out Vector3 g, out reconName)) return false;
                 g = Geo.LandCentre(g, out bool movedC);
+                // 0.8.69 (Terminal Control): Tarantulas flew 20+ km out over the sea to search an objective on
+                // another island, spent the whole search time in transit and turned home. A helicopter searches only land it
+                // can reach without a long open-water crossing (the same crossing limit as its targets).
+                if (!HeloReach.SameGroup(Me, g))
+                {
+                    reconSpent = true;
+                    Plugin.Decision(ac, $"RECON: {reconName} ({Geo.FlatDist(g, Me) / 1000f:F1} km) is across open water from us -> not searching it");
+                    return false;
+                }
                 reconGoalG = g.ToGlobalPosition();
                 // run in, then a clover around the area so our sensors see all of it; helicopters search tighter and lower
                 float r = node.reconRadius * 0.6f;
                 Vector3 inb = Geo.Flat(g - Me).normalized;
                 if (inb.sqrMagnitude < 0.5f) inb = Geo.Flat(ac.transform.forward).normalized;
                 Vector3 side = Vector3.Cross(Vector3.up, inb);
-                foreach (Vector3 p in new[] { g - inb * r, g + side * r, g + inb * r, g - side * r, g }) legs.Add(Geo.LandLeg(g, p).ToGlobalPosition());
+                // 0.8.65 (Terminal Control): helicopters searched inside a Shard's 15 km reach and ate RAM-45s for minutes;
+                // search points a known warship sees and reaches are left out, and no search where it covers the centre
+                Unit shipCover = null; int dropped = 0;
+                foreach (Vector3 p in new[] { g - inb * r, g + side * r, g + inb * r, g - side * r, g })
+                {
+                    Vector3 q = Geo.LandLeg(g, p);
+                    Unit c = InEnvelope(q, 1.05f, null);
+                    if (c is Ship) { shipCover = c; dropped++; continue; }
+                    legs.Add(q.ToGlobalPosition());
+                }
+                if (legs.Count < 2)
+                {
+                    legs.Clear(); reconSpent = true;
+                    Plugin.Decision(ac, $"RECON: {reconName} is inside {(shipCover != null ? shipCover.unitName : "a warship")}'s reach -> not searching it");
+                    return false;
+                }
+                if (dropped > 0) Plugin.Decision(ac, $"RECON: {dropped} search points inside {shipCover.unitName}'s reach left out");
                 int wet = 0; foreach (GlobalPosition lg in legs) if (!Geo.Land(lg.ToLocalPosition())) wet++;
                 Plugin.Decision(ac, $"RECON route: {legs.Count - wet} land points, {wet} over water{(movedC ? ", centre moved from the sea to the nearest land" : "")}");
                 leg = 0;
@@ -835,6 +886,7 @@ namespace AIPilotTuning
                     if (b.node != null && b.node.fastMissileReact)
                         H.missileReactTime(__instance) = Mathf.Min(H.missileReactTime(__instance), UnityEngine.Random.Range(0.4f, 1.2f));
                     b.ShootBack(m.owner, m);
+                    b.EscortUnderFire(m.owner);
                 }
                 Unit owner = m.owner;
                 Plugin.Decision(ac, $"MISSILE WARNING: {m.GetWeaponInfo()?.weaponName} ({m.GetSeekerType()}) from {(owner != null ? owner.unitName : "?")} at {to.magnitude / 1000f:F1} km, {aspect:F0} deg off our nose, {ac.radarAlt:F0} m above ground, reaction in {H.missileReactTime(__instance) / Mathf.Max(ac.skill, 0.01f):F1} s{AIPilotCombatModes_OnMissileAlert.FlareNote(ac)}");

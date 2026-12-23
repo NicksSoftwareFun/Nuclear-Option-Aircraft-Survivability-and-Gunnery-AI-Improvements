@@ -18,7 +18,7 @@ namespace AIPilotTuning
 
         private static Rect rect = new Rect(20f, 120f, 620f, 330f);
         private static Vector2 scroll;
-        private static GUIStyle text, head;
+        private static GUIStyle text, head, killText;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -64,8 +64,10 @@ namespace AIPilotTuning
                 text.normal.textColor = new Color(0.85f, 0.95f, 0.85f);
                 head = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, wordWrap = true };
                 head.normal.textColor = Color.white;
+                killText = new GUIStyle(text);
+                killText.normal.textColor = new Color(1f, 0.85f, 0.45f);
             }
-            rect = GUI.Window(0x4A1B7, rect, id => Contents(a), $"AI log: {a.unitName} ({(Plugin.Active(a) ? "tuned" : "STOCK")}, skill {a.skill:0.0#})  [{Key.Value} hides]");
+            rect = GUI.Window(0x4A1B7, rect, id => Contents(a), $"AI log: {a.unitName} #{a.persistentID} (Tacview {a.persistentID.Id:X}, {(Plugin.Active(a) ? "tuned" : "STOCK")}, skill {a.skill:0.0#})  [{Key.Value} hides]");
         }
 
         private static void Contents(Aircraft a)
@@ -73,6 +75,11 @@ namespace AIPilotTuning
             try
             {
                 GUILayout.Label(Header(a), head);
+                var kills = Kills.Of(a);
+                GUILayout.Label($"Kills: {(kills != null ? kills.Count : 0)}", head);
+                if (kills != null)
+                    for (int i = kills.Count - 1; i >= 0 && i >= kills.Count - 8; i--)
+                        GUILayout.Label($"  {Kills.Clock(kills[i].time)}  {kills[i].target}  {kills[i].weapon}", killText);
                 scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
                 if (bufs.TryGetValue(a, out Buf b))
                     foreach (string l in b.lines) GUILayout.Label(l, text);

@@ -15,7 +15,7 @@ namespace AIPilotTuning
     {
         public const string Guid = "nick.nuclearoption.aipilottuning";
         public const string Name = "Aircraft Survivability and Gunnery AI Improvements";
-        public const string Version = "0.8.48";
+        public const string Version = "0.8.70";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -33,6 +33,7 @@ namespace AIPilotTuning
             Enabled = Config.Bind("General", "Enabled", true,
                 "Master switch, also in Settings > Gameplay as \"Improved AI pilots\". Off = every aircraft flies the stock AI. " +
                 "Aircraft whose mission name contains \"vanilla\" always fly the stock AI.");
+            Tune.Bind(Config);
             LogDecisions = Config.Bind("General", "LogDecisions", true, "Write AI decisions to BepInEx\\AIPilotTuning.log.");
             LogStock = Config.Bind("General", "LogStockAircraft", true, "Also log what stock-AI aircraft do (missile warnings, evasion, countermeasures, mode changes).");
             PushBudget0 = Config.Bind("Push", "BudgetSkill0", 15f, "Seconds inside a SAM ring (that can see us) allowed to reach a shot, at skill 0.");
@@ -64,7 +65,7 @@ namespace AIPilotTuning
             new Harmony(Guid).UnpatchSelf();
         }
 
-        private void Update() => Window.Update();
+        private void Update() { Window.Update(); Gunner.Update(); }
 
         private void OnGUI() => Window.Draw();
 

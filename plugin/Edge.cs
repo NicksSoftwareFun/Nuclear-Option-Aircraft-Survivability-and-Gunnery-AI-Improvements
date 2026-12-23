@@ -104,6 +104,7 @@ namespace AIPilotTuning
 
         internal static bool TurnCommit(Aircraft ac, Brain b, ref GlobalPosition dest)
         {
+            if (Nuke.Sortie(ac)) return false;
             if (ac.skill < 0.5f || b == null || b.s == null || b.StrikeSortie) { turn.Remove(ac); return false; }
             Unit target = F.currentTarget(b.s);
             if (!(target is Aircraft ta) || ta.disabled || F.Evade(b.s) != F.EvadeNone) { turn.Remove(ac); return false; }

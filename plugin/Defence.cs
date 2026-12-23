@@ -143,10 +143,10 @@ namespace AIPilotTuning
         // only while a missile is inbound and we are beaming it.
         private static bool EcmHold(Aircraft ac, Brain b, Missile m, List<Missile> alerts, Vector3 beam, Vector3 vel, float impact, float charge)
         {
-            if (m.GetSeekerType() != "ARH" || m.seekerMode != Missile.SeekerMode.activeLock || ac.skill < 0.5f) { b.ecmHold = null; return false; }
+            if (!Tune.EcmHoldOn.Value || m.GetSeekerType() != "ARH" || m.seekerMode != Missile.SeekerMode.activeLock || ac.skill < 0.5f) { b.ecmHold = null; return false; }
             bool second = false;
             for (int i = 1; i < alerts.Count; i++) if (alerts[i] != null && alerts[i] != m) { second = true; break; }
-            if (second && charge < 0.15f) { b.ecmHold = null; return false; } // keep a reserve for the next one
+            if (second && charge < Tune.EcmReserve.Value) { b.ecmHold = null; return false; } // keep a reserve for the next one
             if (b.ecmHold == m) return true; // started: hold through the notch while this missile is still the threat
             float start = ac.skill >= 1f ? 7f : 4f;
             if (impact > start || Vector3.Angle(beam, vel) > 22f) return false;
@@ -406,7 +406,8 @@ namespace AIPilotTuning
                 if (fresh || source.isTarget)
                 {
                     float dist = ac.NetworkHQ.TryGetKnownPosition(em, out GlobalPosition kp) ? Vector3.Distance(kp.ToLocalPosition(), ac.transform.position) : 0f;
-                    b.React(em, dist, "radar warning");
+                    // 0.8.66: a radar guiding a missile at us is a launch, not a lock (7 of 7 such aircraft died in Reprisal)
+                    b.React(em, dist, source.isTarget ? "missile launch" : "radar warning");
                 }
                 if (b.node.ecmDenial) Ecm.Deny(b, em);
             }

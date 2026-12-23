@@ -86,7 +86,30 @@ namespace AIPilotTuning
         internal static readonly AccessTools.FieldRef<AIHeloTransportState, GlobalPosition> hTransportPos = AccessTools.FieldRefAccess<AIHeloTransportState, GlobalPosition>("transportPosition");
         private static readonly FieldInfo hMode = AccessTools.Field(typeof(AIHeloTransportState), "transportMode");
         internal static int HeloMode(AIHeloTransportState s) => (int)hMode.GetValue(s);
-        internal const int Troops = 2, NavalSupply = 4;
+        internal const int CombatVehicle = 0, RepairVehicle = 1, Troops = 2, NavalSupply = 4;
+        private static readonly FieldInfo hTouchdownPlan = AccessTools.Field(typeof(AIHeloTransportState), "touchdownPlan");
+        private static readonly FieldInfo hTouchdownPos = AccessTools.Field(hTouchdownPlan.FieldType, "touchdownPosition");
+
+        /// Where a parachute drop is really going. On a drop run the stock AI sets its destination 10 km ahead, past the
+        /// drop point, so the destination says nothing about how close the drop is. False when no parachute drop is planned.
+        internal static bool TryGetDropPoint(AIHeloTransportState s, Aircraft ac, out GlobalPosition p)
+        {
+            p = hTransportPos(s);
+            switch (HeloMode(s))
+            {
+                case RepairVehicle:
+                    if (ac.NetworkHQ == null || !ac.NetworkHQ.TryGetAirbaseNeedingRepair(ac.GlobalPosition(), out Airbase ab) || ab == null || ab.center == null) return false;
+                    p = ab.center.GlobalPosition();
+                    return true;
+                case CombatVehicle:
+                    if (!hAirdrop(s)) return false;
+                    if (hTouchdownPos.GetValue(hTouchdownPlan.GetValue(s)) is GlobalPosition t) p = t;
+                    return true;
+                case NavalSupply:
+                    return true;
+            }
+            return false;
+        }
         private static readonly MethodInfo manageLanding = AccessTools.Method(typeof(AIHeloTransportState), "ManageLanding");
         internal static void ManageLanding(AIHeloTransportState s, float d) => manageLanding.Invoke(s, new object[] { d });
 
@@ -153,8 +176,14 @@ namespace AIPilotTuning
 
         internal void Reset()
         {
-            overrode = false; hasLz = false; lzBase = null; evading = null; reactAt = -1f; lastDisplay = null;
+            overrode = false; hasLz = false; hasDrop = false; dropAt = -100f; lzBase = null; evading = null; reactAt = -1f; lastDisplay = null;
         }
+
+        // Parachute drops: the last stretch belongs to the stock AI, which climbs to 200 m so the parachutes have time to open.
+        private const float DropRun = 3000f;
+        private GlobalPosition dropG;
+        private bool hasDrop;
+        private float dropAt = -100f;
 
         // ------------------------------------------------------------------ after each stock step: steer
         internal void Steer()
@@ -164,6 +193,9 @@ namespace AIPilotTuning
             stockAlt = TargetAlt;
             Vector3 goal = stockDest.ToLocalPosition();
             float d = Geo.FlatDist(goal, Me);
+            if (helo && Now - dropAt > 0.5f) { dropAt = Now; hasDrop = T.TryGetDropPoint((AIHeloTransportState)s, ac, out dropG); }
+            bool airdrop = helo && hasDrop;
+            if (airdrop) d = Geo.FlatDist(dropG.ToLocalPosition(), Me);
             Vector3? dest = null;
             float? alt = null;
 
@@ -229,7 +261,7 @@ namespace AIPilotTuning
             }
 
             // transit: route around known air defence, helicopters low
-            float far = helo ? 2500f : 8000f;
+            float far = airdrop ? DropRun : helo ? 2500f : 8000f;
             if (dest == null && d > far && !(helo ? ac.IsAutoHoverEnabled() : T.pDropping((AIPilotTransportState)s)))
             {
                 if (Now - routeAt > 1f)

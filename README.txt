@@ -3,8 +3,9 @@ Aircraft Survivability and Gunnery AI Improvements
 
 BepInEx 5 plugin for Nuclear Option 0.35.2. AI pilots plan attacks around
 known air defences, defend against missiles properly, lead their gun shots,
-use standoff and laser weapons sensibly, and stay to fight enemy aircraft
-when they still have air-to-air missiles. No cheating: only tracks their own
+use standoff and laser weapons sensibly, stay to fight enemy aircraft
+when they still have air-to-air missiles, employ nuclear weapons only on
+targets worth them, and give crewed helicopter turrets their own gunner. No cheating: only tracks their own
 side has and their own radar-warning bearings are used. Host only.
 
 Install

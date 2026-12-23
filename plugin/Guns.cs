@@ -79,7 +79,7 @@ namespace AIPilotTuning
             if (wi == null || !wi.gun || u == null) return 1f;
             float range = wi.targetRequirements.maxRange;
             bool helo = HeloBrain.Of(ac) != null;
-            // 0.8.20 Escalation: Chicanes with AGM-48 / ATP-1 / IRM-S1 still aboard went into gunship
+            // (0.8.20 Escalation): Chicanes with AGM-48 / ATP-1 / IRM-S1 still aboard went into gunship
             // orbits on helicopters and IFVs with the 30 mm turret and died circling. Missiles first, the gun once they are gone.
             if (helo && MissileFor(ac, st, u)) return 0.05f;
             if (u is Aircraft)

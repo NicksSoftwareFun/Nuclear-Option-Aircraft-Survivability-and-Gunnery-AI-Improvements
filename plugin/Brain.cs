@@ -41,6 +41,8 @@ namespace AIPilotTuning
         // egress / re-plan
         private float egressUntil;
         private int replans;
+        // 0.8.64: re-plans that found no release point for the same target (a Vagrant circled a carrier group for minutes)
+        private Unit noPointT; private int noPointN; private float noPointFirst;
         private Unit planTarget;
         private WeaponStation planStation;
         // stored as global positions: the game shifts its floating origin, local Vector3s go stale
@@ -261,7 +263,7 @@ namespace AIPilotTuning
         private Unit seenGunner;
         private float seenAt = -100f, seenSince = -100f;
 
-        /// Called for every round fired at us, hit or miss. Human limits: the pilot only notices fire from
+        /// Called for every round fired at us, hit or miss. Human limits the pilot only notices fire from
         /// a gun with a clear line to us (tracers, muzzle flash), and only after a reaction time that scales with
         /// skill (about 1.2 s at skill 1, 2 s at 0, 0.6 s at 2); a burst shorter than that goes unnoticed.
         internal void OnGunfire(Unit shooter, WeaponInfo wi)
@@ -529,14 +531,47 @@ namespace AIPilotTuning
         }
 
         private float samPickAt = -100f;
+        private float layerLog = -100f;
+
+        /// Anti-radiation missiles aboard (they home on the radar, so the deep hunt is their job).
+        private bool HasArm()
+        {
+            foreach (WeaponStation w in ac.weaponStations)
+                if (Usable(w) && w.WeaponInfo.missile && w.WeaponInfo.targetRequirements.minRadar > 0f) return true;
+            return false;
+        }
+
+        /// Who hunts a covering radar SAM first: anti-radiation shooters, jammer aircraft, or a saturating salvo (8+ guided
+        /// missiles) that reaches its release ring without crossing another known threat's reach.
+        private bool SeadShooter(int ringsOnTheWay) => !Tune.SamFirstSeadOnly.Value || HasArm() || Jamming.HasPods(ac) || (SamMissiles() >= Tune.SamFirstMinMissiles.Value && ringsOnTheWay == 0);
+
+        /// Known surface threats (not 'skip') whose reach the flat leg a -> b passes through: how many layers of the
+        /// enemy's defence lie between us and a release point. Own tracks only.
+        internal int RingsCrossed(Vector3 a, Vector3 b, Unit skip)
+        {
+            int n = 0;
+            Vector3 fa = Geo.Flat(a), fb = Geo.Flat(b), ab = fb - fa;
+            float len2 = Mathf.Max(ab.sqrMagnitude, 1f);
+            foreach (Threat t in Threats)
+            {
+                if (t.fighter || t.unit == null || t.unit == skip || t.unit.disabled) continue;
+                Vector3 c = Geo.Flat(t.pos);
+                if ((c - fa).magnitude < t.range * 0.9f) continue; // already inside it where we are: not a layer ahead
+                float k = Mathf.Clamp01(Vector3.Dot(c - fa, ab) / len2);
+                if ((fa + ab * k - c).magnitude < t.range * 0.9f) n++;
+            }
+            return n;
+        }
+
         private bool samPicked;
 
         /// A radar SAM whose reach covers the targets we want keeps shooting at us through the whole attack. When we carry
         /// enough missiles that can hurt it, it is the first target, before the vehicles it protects.
         private void PickCoveringSam()
         {
+            if (Nuke.Sortie(ac)) { huntSite = null; return; }
             if (samPicked && huntSite != null && Skipped(huntSite)) { huntSite = null; samPicked = false; }
-            if (!node.samFirst || huntSite != null || Now - samPickAt < 5f) return;
+            if (!node.samFirst || !Tune.SamFirstOn.Value || huntSite != null || Now - samPickAt < 5f) return;
             samPickAt = Now;
             Unit best = null;
             float bd = 40000f;
@@ -560,6 +595,19 @@ namespace AIPilotTuning
                 best = t.unit; bd = d; covered = c;
             }
             if (best == null) return;
+            // 0.8.49 peel the onion: the deep hunt for a radar SAM is for dedicated SEAD shooters only. Light strikers
+            // (Compass, Vagrant, Brawler, Cricket...) flew past emplacements, IR SAMs and guns toward a Boltstrike and died.
+            int deep = 0;
+            if (TrackedPos(best, out Vector3 bpos)) deep = RingsCrossed(Me, bpos + Geo.Flat(Me - bpos).normalized * HuntRing, best);
+            if (!SeadShooter(deep))
+            {
+                if (Now - layerLog > 30f)
+                {
+                    layerLog = Now;
+                    Plugin.Decision(ac, $"LAYER: skip deep hunt for {best.unitName} ({deep} other threat rings on the way, {SamMissiles()} guided missiles, no anti-radiation missile) -> outer targets first");
+                }
+                return;
+            }
             huntSite = best;
             samPicked = true;
             Plugin.Decision(ac, $"SAM FIRST: {best.unitName} covers {covered} of the targets we know of -> destroy it before them");
@@ -726,7 +774,7 @@ namespace AIPilotTuning
                 if (Now - evadeBankLog > 10f) { evadeBankLog = Now; Plugin.Decision(ac, $"BANK FREE: missile inbound, {ac.radarAlt:F0} m, sink {-vy:F0} m/s -> no bank limit for the evasion"); }
                 return;
             }
-            BankCap = vy < -3f ? 45f : 60f;
+            BankCap = vy < -3f ? Tune.BankCapSinking.Value : Tune.BankCapLow.Value;
             float roll = Mathf.Abs(Mathf.DeltaAngle(0f, ac.transform.eulerAngles.z));
             if (roll > 70f && Now - bankLog > 10f)
             {
@@ -914,10 +962,13 @@ namespace AIPilotTuning
         // be able to push inside for a shot, ecm, and then leave." Inside a known SAM ring that can see us: commit to the
         // attack if the shot comes within an exposure budget (skill-scaled, half against short-range SAMs, counting time
         // already inside), stay committed through locks and launches (stock evasion defends: beam + ECM in the notch),
-        // then leave the ring after the shot or when the budget is spent. ECM is defensive only: no ECM here.
+        // then leave the ring after the shot or when the budget is spent. ECM is defensive only no ECM here.
         private Unit pushSam, pushTarget;
         private float pushEnd, pushBudget;
         private readonly Dictionary<Unit, float> pushLastRun = new Dictionary<Unit, float>();
+        // 0.8.66: SAMs whose last run on them ended with no shot and no lock or launch on us (shorter cooldown)
+        private readonly HashSet<Unit> pushQuiet = new HashSet<Unit>();
+        private Unit pushContact;
         private readonly Dictionary<Unit, float> insideSince = new Dictionary<Unit, float>();
         private readonly Dictionary<Unit, float> pushRefused = new Dictionary<Unit, float>(); // target -> time decided "no"
 
@@ -950,6 +1001,8 @@ namespace AIPilotTuning
         private bool TryPush(Unit sam, Unit target, WeaponStation st, float dist, float rng, string why)
         {
             if (target == null || st == null) return false;
+            // 0.8.66 (Reprisal): an A-19 committed a push on the StratoLance missile itself
+            if (target is Missile) return false;
             if (!insideSince.ContainsKey(sam) || Now - insideSince[sam] > 120f) insideSince[sam] = Now;
             float tts = TimeToShot(target, st);
             if (pushSam != null && pushTarget == target)
@@ -975,9 +1028,10 @@ namespace AIPilotTuning
                 return false;
             }
             if (!Expendable && pushRefused.TryGetValue(target, out float rt) && Now - rt < 60f) return false;
-            if (pushLastRun.TryGetValue(sam, out float lr) && Now - lr < Plugin.PushCooldown.Value && !Expendable)
+            float cool = pushQuiet.Contains(sam) ? 30f : Plugin.PushCooldown.Value;
+            if (pushLastRun.TryGetValue(sam, out float lr) && Now - lr < cool && !Expendable)
             {
-                Plugin.Decision(ac, $"NO PUSH into {sam.unitName}: a run on it {Now - lr:F0} s ago (one per {Plugin.PushCooldown.Value:F0} s)");
+                Plugin.Decision(ac, $"NO PUSH into {sam.unitName}: a run on it {Now - lr:F0} s ago (one per {cool:F0} s{(pushQuiet.Contains(sam) ? ", quiet run: no shot, no lock or launch" : "")})");
                 return false;
             }
             PowerSupply ps = ac.GetPowerSupply();
@@ -997,7 +1051,7 @@ namespace AIPilotTuning
                 pushRefused[target] = Now;
                 return false;
             }
-            pushSam = sam; pushTarget = target; pushBudget = budget; pushEnd = Now + budget - spent;
+            pushSam = sam; pushTarget = target; pushBudget = budget; pushEnd = Now + budget - spent; pushContact = null; pushQuiet.Remove(sam);
             pushLastRun[sam] = Now;
             Plugin.Decision(ac, $"PUSH: {tts:F0} s to shot on {target.unitName} with {st.WeaponInfo.weaponName} inside {sam.unitName} ring ({dist / 1000f:F1} km, its range {rng / 1000f:F0} km), budget {budget:F0} s{(spent > 1f ? $" ({spent:F0} s already used)" : "")}");
             return true;
@@ -1011,12 +1065,13 @@ namespace AIPilotTuning
             if (pushSam.disabled) why = $"{pushSam.unitName} destroyed";
             else if (launched) why = "shot away";
             else if (pushTarget == null || pushTarget.disabled) why = "target gone";
-            else if (target != pushTarget) why = "target changed";
+            else if (target != pushTarget && !(target is Aircraft)) why = "target changed";
             else if (Now > pushEnd) why = $"budget {pushBudget:F0} s spent without a shot";
             if (why == null) return false;
             Unit sam = pushSam;
             pushSam = null; pushTarget = null;
             insideSince.Remove(sam);
+            if (!launched && pushContact != sam) pushQuiet.Add(sam); else pushQuiet.Remove(sam);
             if (sam.disabled) { Plugin.Decision(ac, $"LEAVE not needed: {why}"); return false; }
             if (Expendable && pushTarget == null && target != null && !target.disabled && (Memory.MunitionsLeft(ac) > 0 || AamLeft() > 0) && why != "target gone")
             { ExpLog($"{why} inside the {sam.unitName} ring, still armed with a target: no LEAVE"); return false; }
@@ -1046,6 +1101,34 @@ namespace AIPilotTuning
             int m = F.Mode(s);
             // 0.8.41: strike sortie briefly on an air target (opportunistic AAM) -> threats are judged against the ground target
             if (target is Aircraft && StrikeSortie && strikeGround != null && !strikeGround.disabled && Now - strikeGroundAt < 120f) target = strikeGround;
+            if (pushSam == unit && (why == "missile launch" || why == "radar warning")) pushContact = unit;
+            if (target is Missile) target = null; // 0.8.66: a missile is never the attack a threat is judged against
+            // 0.8.66 (Reprisal: 3 of 9 losses died flying to a release point after an R9 launch warning, no reaction):
+            // a radar SAM that launches at us while we reposition or line up ends that plan: get out, drop the target for 3 min
+            if ((mode == TMode.Reposition || mode == TMode.LineUp) && why == "missile launch" && !(unit is Aircraft) && !(unit is Ship) && ac.skill >= 1f
+                && Memory.SurfaceRange(unit) > Memory.MinorAaRing)
+            {
+                Unit pt = planTarget != null && !planTarget.disabled ? planTarget : target;
+                float lr = ThreatRange(unit);
+                if (pt != null && !pt.disabled && dist > lr * 0.7f)
+                {
+                    // 0.8.67 launched from beyond 70% of its range: a long flight, so a widened early release
+                    // on the planned target first, then out
+                    List<ReleaseOption> wide = ReleaseOptions(pt, node.earlyReleaseRange * 1.25f, node.earlyReleaseAngle * 2f);
+                    wide.Sort((a, b2) => b2.opp.CompareTo(a.opp));
+                    if (wide.Count > 0)
+                    {
+                        Plugin.Decision(ac, $"Launch from {unit.unitName} at {dist / 1000f:F1} km ({dist / lr * 100f:F0}% of its range) while we {(mode == TMode.LineUp ? "line up" : "fly to the release point")} -> long flight: EARLY RELEASE {wide[0].st.WeaponInfo.weaponName} on {pt.unitName}, then out");
+                        QuickRelease(wide[0].st, pt, true);
+                        return;
+                    }
+                }
+                if (pt != null && pt != unit) skipUntil[pt] = Now + 180f;
+                Plugin.Decision(ac, $"Launch from {unit.unitName} ({dist / 1000f:F1} km) while we {(mode == TMode.LineUp ? "line up" : "fly to the release point")} -> out of its ring, drop {(pt != null ? pt.unitName : "the target")} for 3 min");
+                Harass(unit, "launched at us");
+                StartEgress(unit);
+                return;
+            }
             if (target == null || target.disabled || mode != TMode.None || m == F.NoTarget || m == F.BreakOffAttack || m == F.Jammer || salvoLeft > 0 || mixLeft > 0)
             {
                 if (Now - lastAvoidLog > 10f) { lastAvoidLog = Now; Plugin.Decision(ac, $"Threat {unit.unitName} ({why}) while not attacking -> keep clear"); }
@@ -1160,13 +1243,15 @@ namespace AIPilotTuning
             }
             // a ship's missile takes a long time to arrive. Against an important target (air defence) a
             // confident early release beats throwing the whole run away: widen the early-release window and fire.
-            if (shipShot && !airOnly)
+            // 0.8.67 a land SAM launching from beyond 70% of its range gives a long missile flight too
+            bool farLaunch = why == "missile launch" && !(unit is Aircraft) && !(unit is Ship) && dist > rng * 0.7f;
+            if ((shipShot || farLaunch) && !airOnly)
             {
                 List<ReleaseOption> wide = ReleaseOptions(target, node.earlyReleaseRange * 1.25f, node.earlyReleaseAngle * 2f);
                 wide.Sort((a, b) => b.opp.CompareTo(a.opp));
                 if (wide.Count > 0)
                 {
-                    Plugin.Decision(ac, head + $" -> ship missile is a long way off, {target.unitName} is worth it: CONFIDENT EARLY RELEASE {wide[0].st.WeaponInfo.weaponName} ({F.targetDist(s) / 1000f:F1} km), then defend");
+                    Plugin.Decision(ac, head + $" -> {(farLaunch ? $"launched beyond 70% of its range ({dist / rng * 100f:F0}%), long flight" : "ship missile is a long way off")}, {target.unitName} is worth it: CONFIDENT EARLY RELEASE {wide[0].st.WeaponInfo.weaponName} ({F.targetDist(s) / 1000f:F1} km), then defend");
                     QuickRelease(wide[0].st, target, true);
                     return;
                 }
@@ -1508,7 +1593,7 @@ namespace AIPilotTuning
         // out past their guns at full power, low, then turn in for the next pass from a straight run-in.
         private int prevStock = -1;
 
-        // 0.8.41: a strike sortie (air-to-ground stores still aboard) keeps its ground attack. The stock AI may
+        // 0.8.41 a strike sortie (air-to-ground stores still aboard) keeps its ground attack. The stock AI may
         // switch the main target to an enemy aircraft; then an AAM shot is allowed only if that aircraft is already inside
         // the missile's envelope and launch cone, and the ground target is put back straight away. No chase, no TURN COMMIT,
         // no crank, no AAM PICK, no PUSH/LEAVE or strike-plan reset from that shot.
@@ -1520,7 +1605,7 @@ namespace AIPilotTuning
         // drop the exposure rules (push budget x3, no cooldown / ECM-charge refusal, no break-off on locks or sightings,
         // no LEAVE after a shot while armed with a target, release points inside rings accepted).
         internal static readonly string[] ExpendableTypes = { "Q-4D Hammerhead" };
-        internal bool Expendable => ac.definition != null && System.Array.IndexOf(ExpendableTypes, ac.definition.unitName) >= 0;
+        internal bool Expendable => Tune.ExpendableOn.Value && ac.definition != null && System.Array.IndexOf(ExpendableTypes, ac.definition.unitName) >= 0;
         private float expLog = -100f;
         internal void ExpLog(string what) { if (Now - expLog > 10f) { expLog = Now; Plugin.Decision(ac, "EXPENDABLE: pressing on (" + what + ")"); } }
         private bool sortieLogged;
@@ -1660,6 +1745,16 @@ namespace AIPilotTuning
         // ------------------------------------------------------------------ egress and re-plan
         internal void StartEgress(Unit from)
         {
+            // 0.8.57 after the saturation shots, commit to the nuclear bomb on the same pass
+            if (Nuke.CommitTarget(ac, from, out Unit nt, out WeaponStation nst))
+            {
+                if (Now - nukeTurnInAt > 20f)
+                {
+                    nukeTurnInAt = Now;
+                    StartBombRun(nt, nst, $"NUKE COMMIT: {(from != null ? from.unitName + " expected dead" : "nothing in the way")}, no break-off -> ");
+                    return;
+                }
+            }
             if (from != null && !(from is Aircraft)) Harass(from, "forced a break-off");
             egressUntil = Now + node.egressTime;
             F.allowTargetAssessment(s) = false;
@@ -1685,6 +1780,7 @@ namespace AIPilotTuning
             if (Now > egressUntil && (!inside || timeout))
             {
                 Plugin.Decision(ac, timeout ? "Egress 90 s and still inside a known SAM range -> re-plan from here" : "Egress complete: no known air defence can see us (out of range or masked by terrain)");
+                if (!timeout) insideSince.Clear(); // 0.8.66: time inside a ring restarts once we were out of it
                 if (airEgress) { airEgress = false; Resume("Egress was from an air fight -> back to the air target, not a strike re-plan"); return; }
                 if (node.replan && replans < node.maxReplans) PlanAttack(false, false);
                 else if (node.replan) GiveUp("RE-PLAN limit reached");
@@ -1832,8 +1928,9 @@ namespace AIPilotTuning
         internal void PlanAttack(bool relaxed, bool suppress)
         {
             if (Expendable && !relaxed) { relaxed = true; ExpLog("release points inside SAM rings accepted, least exposed preferred"); }
-            float bestScore = 0f;
-            Unit bu = null; WeaponStation bst = null; Vector3 bp = Vector3.zero; bool bpop = false;
+            float bestScore = 0f, rawBest = 0f;
+            Unit bu = null, rawUnit = null; WeaponStation bst = null; Vector3 bp = Vector3.zero; bool bpop = false;
+            int rawDepth = 0;
             var seenInfo = new HashSet<WeaponInfo>();
             foreach (Unit u in Candidates())
             {
@@ -1856,6 +1953,9 @@ namespace AIPilotTuning
                         if (wi.glideBomb) R0 = Mathf.Min(Glide.Reach(wi, 800f, Mathf.Max(ac.speed, 200f), AltOf(up)) * 0.9f, 30000f);
                     // free-fall bombs: start far enough out to line up before the stock bomb run's break-off distance
                     if (Gravity(wi)) R0 = Mathf.Max(R0, BombBreakDist(MinAlt + 60f) + 2500f);
+                    // 0.8.57 nuclear laydown a long, straight, fast run-in from our side of the target
+                    bool nukeRun = wi.nuclear && bomb;
+                    if (nukeRun) R0 = 10000f;
                     // moving target: release closer so the missile still reaches it (stock uses 0.7 x range too)
                     if (!bomb && u.speed > 3f) R0 = wi.targetRequirements.maxRange * 0.65f;
                     bool arm = wi.targetRequirements.minRadar > 0f && u.HasRadarEmission();
@@ -1873,13 +1973,15 @@ namespace AIPilotTuning
                         {
                             float a = k * Mathf.PI / 12f;
                             Vector3 p = up + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * ring.Key;
+                            if (nukeRun && Vector3.Angle(Geo.Flat(p - up), Geo.Flat(Me - up)) > 50f) continue;
                             float g = Geo.Ground(p);
                             p.y = g + (ring.Value ? Mathf.Max(MinAlt + 60f, Mathf.Min(ac.radarAlt, 2500f)) : MinAlt + 60f);
                             // never in view of a gun air defence inside its reach, not even "least exposed" (0.8.17: Crickets
                             // planned Lynchpin shots at an Anvil from 3.9 km, inside its 6 km 57 mm guns, and were shredded)
                             if (GunCovered(p)) continue;
                             // where our side has been losing aircraft lately (Heat): not a release point
-                            if (Heat.Hot(HQ, p)) continue;
+                            bool bombSead = bomb && sam && BombSead.Ok(ac, wi, u);
+                            if (Heat.Hot(HQ, p) && !bombSead) continue;
                             int exposed = 0;
                             if (relaxed) exposed = Exposure(p, u);
                             else if (InEnvelope(p, node.envelopeMargin, u, hunt ? u : null) != null) continue;
@@ -1888,9 +1990,17 @@ namespace AIPilotTuning
                             if (hunt) popup = !Geo.Los(p, tgt);
                             else if (sam && ring.Key < tr * 1.02f)
                             {
-                                if (node.sead == "none" || bomb) continue;
-                                if (Geo.Los(up + Vector3.up * 10f, p)) continue;
-                                popup = true;
+                                if (bombSead)
+                                {
+                                    // low and hidden from it on the way in; the bomb run itself is the exposed part
+                                    if (Geo.Los(up + Vector3.up * 10f, p)) continue;
+                                }
+                                else
+                                {
+                                    if (node.sead == "none" || bomb) continue;
+                                    if (Geo.Los(up + Vector3.up * 10f, p)) continue;
+                                    popup = true;
+                                }
                             }
                             else if (!bomb && !(wi.overHorizon && wi.missile) && !Geo.Los(p, tgt)) continue;
                             float bias = hunt ? (u.HasRadarEmission() ? 9f : 6f) : (sam && node.sead == "first" ? 3f : 1f);
@@ -1901,6 +2011,11 @@ namespace AIPilotTuning
                             score *= Memory.Priority(HQ, u);
                             score *= BombTargeting.Weight(ac, wi, u);
                             score *= ShipTargeting.Weight(wi, u);
+                            // 0.8.49 peel the onion: each known threat ring crossed on the way to the release point counts
+                            // against the target, so the outer layer goes first and the deep SAM becomes reachable later
+                            int depth = RingsCrossed(Me, p, u);
+                            if (score > rawBest) { rawBest = score; rawUnit = u; rawDepth = depth; }
+                            if (depth > 0 && Tune.LayerOn.Value) score /= 1f + Tune.LayerRingPenalty.Value * depth;
                             if (masked)
                             {
                                 // hidden from it down low, in view of it after a short climb
@@ -1913,6 +2028,20 @@ namespace AIPilotTuning
                             }
                         }
                     }
+                }
+            }
+            if (bu == null && !relaxed)
+            {
+                Unit cur = F.currentTarget(s);
+                if (cur != noPointT) { noPointT = cur; noPointN = 0; noPointFirst = Now; }
+                noPointN++;
+                if (cur != null && noPointN >= 5 && Now - noPointFirst > 12f)
+                {
+                    skipUntil[cur] = Now + 300f;
+                    Plugin.Decision(ac, $"GIVE UP {cur.unitName}: {noPointN} re-plans in {Now - noPointFirst:F0} s found no release point -> skip it for 5 min, find another target");
+                    noPointT = null; noPointN = 0;
+                    GiveUp($"no release point on {cur.unitName}");
+                    return;
                 }
             }
             if (bu == null && !relaxed && node.noSafePoint == "accept")
@@ -1939,6 +2068,8 @@ namespace AIPilotTuning
                 GiveUp("RE-PLAN: no target we can attack", true);
                 return;
             }
+            if (rawUnit != null && bu != null && rawUnit != bu && rawDepth > 0 && Tune.LayerOn.Value)
+                Plugin.Decision(ac, $"LAYER: skip deep {rawUnit.unitName} ({rawDepth} threat rings on the way) -> {bu.unitName} ({RingsCrossed(Me, bp, bu)} rings)");
             planTarget = bu; planStation = bst; attackPoint = bp; plannedPopup = bpop; staleSince = -1f; planDirect = false;
             TrackedPos(bu, out Vector3 ptp); planTargetPos = ptp;
             attackHeight = bp.y - Geo.Ground(bp);
@@ -2048,6 +2179,7 @@ namespace AIPilotTuning
         /// Stock UseBombs breaks the run off when closer than this with the target more than 20 deg off the nose.
         private float BombBreakDist(float agl) => 2000f + agl * 0.5f + Mathf.Max(ac.speed, 150f) * 3.6f;
 
+        private float nukeTurnInAt = -100f;
         private Unit lineUpTarget;
         private WeaponStation lineUpStation;
 
@@ -2056,7 +2188,8 @@ namespace AIPilotTuning
             Unit t = lineUpTarget;
             if (t == null || t.disabled || lineUpStation == null || lineUpStation.Ammo <= 0 || !TrackedPos(t, out Vector3 tp)) { Resume("Bomb run target gone"); return; }
             F.followTerrain(s) = true;
-            F.aimEffort(s) = 0.6f;
+            bool nukeRun = lineUpStation.WeaponInfo != null && lineUpStation.WeaponInfo.nuclear;
+            F.aimEffort(s) = nukeRun ? 1f : 0.6f;
             F.targetHeight(s) = Mathf.Max(MinAlt + 60f, F.targetHeight(s));
             float ang = Vector3.Angle(Geo.Flat(tp - Me), Geo.Flat(ac.rb.linearVelocity));
             float d = Geo.FlatDist(tp, Me);
@@ -2467,6 +2600,7 @@ namespace AIPilotTuning
         private float reconEgressAt = -100f;
         private bool TryStartRecon()
         {
+            if (Nuke.Sortie(ac)) return false;
             if (!node.armedRecon || Memory.MunitionsLeft(ac) <= 0 || !HasStrikeMunitions()) return false;
             // balance: never start a search from inside known air defence (typical right after take-off from a
             // contested base): get out first, the search starts once we are clear
@@ -2515,8 +2649,19 @@ namespace AIPilotTuning
             Unit t = F.currentTarget(s);
             if (t != null && !t.disabled && F.currentWeaponInfo(s) != null && !Skipped(t))
             {
-                reconEndAt = Now;
                 float fd = TrackedPos(t, out Vector3 ftp) ? Geo.FlatDist(ftp, Me) : 0f;
+                // 0.8.64 the search is for the recon area; a ship far away that outranges our weapon is not "found"
+                WeaponInfo fwi = F.currentWeaponInfo(s);
+                float fromGoal = Geo.FlatDist(ftp, reconGoalG.ToLocalPosition());
+                bool farAway = fd > 0f && fromGoal > node.reconRadius + 20000f && fd > 30000f;
+                bool outranged = t is Ship && !ShipTargeting.AntiShip(fwi) && Memory.SurfaceRange(t) >= fwi.targetRequirements.maxRange * 0.95f;
+                if (farAway || outranged)
+                {
+                    skipUntil[t] = Now + 300f;
+                    Plugin.Decision(ac, $"RECON: ignore {t.unitName} ({fd / 1000f:F1} km, {fromGoal / 1000f:F1} km from the search area): {(outranged ? $"it outranges our {fwi.weaponName}, no anti-ship load" : "outside the search area")} -> keep searching");
+                    return;
+                }
+                reconEndAt = Now;
                 // found it from inside known air defence: shoot now if we already can, else get out and attack from outside
                 Unit cover = InEnvelope(Me, 1f, skipShips: true);
                 if (cover != null)
@@ -2578,6 +2723,24 @@ namespace AIPilotTuning
         }
 
         // ------------------------------------------------------------------ after the stock 1 s mode check
+        // 0.8.70 (Terminal Control, Brawler #769): a stock bomb run on the gun-defended Vehicle Depot went on for 106 s with
+        // no release (the re-plan limit counts re-plans, not time). 60 s in Bombing / Glide bombing on one target with
+        // nothing released: give it up (skipped 3 min) and look for something else.
+        private Unit bombRunTarget;
+        private float bombRunSince;
+
+        private bool BombRunStuck(int m, Unit target, bool launched)
+        {
+            string mn = F.ModeName(m);
+            if (target == null || target.disabled || (mn != "Bombing" && mn != "Glide bombing") || Nuke.Sortie(ac)) { bombRunTarget = null; return false; }
+            if (target != bombRunTarget || launched) { bombRunTarget = target; bombRunSince = Now; return false; }
+            if (Now - bombRunSince < 60f) return false;
+            bombRunTarget = null;
+            planTarget = target;
+            GiveUp($"BOMB RUN STUCK: {Now - bombRunSince:F0} s in {mn.ToLowerInvariant()} on {target.unitName} with nothing released");
+            return true;
+        }
+
         internal void AfterStock()
         {
             int m = F.Mode(s);
@@ -2586,6 +2749,7 @@ namespace AIPilotTuning
             bool launched = launchedSinceCheck;
             launchedSinceCheck = false;
             LogSortie();
+            if (BombRunStuck(m, target, launched)) return;
             if (StrikeGuard(ref target, ref st, m)) return;
             if (PushTick(target, launched)) return;
             SelfDefence();
@@ -2844,11 +3008,11 @@ namespace AIPilotTuning
         internal static float GlideReach(float heightAbove, float speed) => Mathf.Max(heightAbove + speed * speed * 0.03f, 0f) / 0.2f;
         private static float AltOf(Vector3 local) => local.ToGlobalPosition().AsVector3().y;
 
-        // ------------------------------------------------------------------ laser-guided: saturation 
+        // ------------------------------------------------------------------ laser-guided: saturation (simulation default)
         private float lgLast = -100f;
 
         /// Stock guides one laser missile at a time (it only fires when none is in flight). Against point defence the
-        /// the plugin fires the rest of what the target needs 0.4 s apart while the laser is on it.
+        /// simulation fires the rest of what the target needs 0.4 s apart while the laser is on it.
         private void LaserSaturation()
         {
             if (F.Mode(s) != F.UsingLaserGuided || mode != TMode.None || Now - lgLast < 0.4f) return;
