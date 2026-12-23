@@ -66,7 +66,7 @@ namespace AIPilotTuning
         }
 
         /// IR missiles and guns can't be blinded by a radar jammer.
-        private static bool IrOrGun(Unit u)
+        internal static bool IrOrGun(Unit u)
         {
             bool any = false;
             foreach (WeaponStation ws in u.weaponStations)

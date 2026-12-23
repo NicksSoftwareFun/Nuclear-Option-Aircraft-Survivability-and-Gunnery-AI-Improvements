@@ -123,6 +123,42 @@ namespace AIPilotTuning
             return p.y - 500f;
         }
 
+        /// Ground (terrain, not sea floor) at this point: terrain height above sea level over 1 m.
+        internal static bool Land(Vector3 p)
+        {
+            Vector3 q = p; q.y = Ground(p);
+            return q.ToGlobalPosition().y > 1f;
+        }
+
+        /// Ignus, a narrow island chain: an armed-recon search point around a goal on land must not hang out
+        /// over the sea. Pull it back toward the goal until it is over land; a goal at sea (ships) keeps its points.
+        internal static Vector3 LandLeg(Vector3 goal, Vector3 p)
+        {
+            if (!Land(goal) || Land(p)) return p;
+            foreach (float f in new[] { 0.8f, 0.6f, 0.4f, 0.2f })
+            {
+                Vector3 q = goal + (p - goal) * f;
+                if (Land(q)) return q;
+            }
+            return goal;
+        }
+
+        /// Recon centre over the sea (an objective marker offshore): move it to the nearest land within 20 km (rings of
+        /// 16 bearings); none found -> keep it (a sea area with ships to hunt).
+        internal static Vector3 LandCentre(Vector3 c, out bool moved)
+        {
+            moved = false;
+            if (Land(c)) return c;
+            for (float r = 2000f; r <= 20000f; r += 2000f)
+                for (int i = 0; i < 16; i++)
+                {
+                    float a = i * Mathf.PI / 8f;
+                    Vector3 q = c + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * r;
+                    if (Land(q)) { moved = true; return q; }
+                }
+            return c;
+        }
+
         internal static Vector3 Beam(Vector3 to, Vector3 preferred)
         {
             Vector3 side = Vector3.Cross(Vector3.up, Flat(to).normalized);

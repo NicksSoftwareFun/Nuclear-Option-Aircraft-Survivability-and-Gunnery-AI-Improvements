@@ -32,7 +32,7 @@ jobs:
             awk 'NR>3 && /^## /{exit} NR>3' CHANGELOG.txt > notes.txt
           fi
           PRE=""
-          case "$TAG" in v0*) PRE="--prerelease" ;; esac
+          case "$TAG" in *-pre*|*-rc*|*-beta*) PRE="--prerelease" ;; esac
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" release/AIPilotTuning.dll "AIPilotTuning_Source-${TAG}.zip" --clobber
             gh release edit "$TAG" --notes-file notes.txt

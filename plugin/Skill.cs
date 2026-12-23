@@ -77,7 +77,7 @@ namespace AIPilotTuning
             n.irBeam = skill >= 1f - 1e-4f;
             n.turnForCover = skill >= 1f - 1e-4f;
             n.samFirst = skill >= 1f - 1e-4f && !bombOnly;
-            n.ecmDenial = skill >= 1.5f - 1e-4f;
+            n.ecmDenial = Plugin.PreLaunchEcmPulse.Value && skill >= 1.5f - 1e-4f;
             n.a2aShot = skill >= 1.5f - 1e-4f ? 0.75f : skill >= 1f - 1e-4f ? 0.8f : skill >= 0.5f - 1e-4f ? 0.9f : 1f;
             n.a2aCrank = skill >= 1f - 1e-4f;
 

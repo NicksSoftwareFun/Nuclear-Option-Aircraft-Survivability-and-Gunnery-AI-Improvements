@@ -111,6 +111,26 @@ namespace AIPilotTuning
             return max * Mathf.Lerp(k * 0.65f, k, aspect);
         }
 
+        // 0.8.42 ("a rear aspect shot with an MMR-S3 within 3 km is the best way to secure a kill; IR missiles
+        // aren't that great given flare performance"). Game code, IRSeeker.OnTargetFlare: a flare breaks the lock when the
+        // accumulated dazzle exceeds intensity * (1 + AspectCoef) / (RangeCoef + background), with AspectCoef 0.5 head-on and
+        // 2.0 from dead astern (3x vs 1.5x the target's own heat), and RangeCoef growing with range / maxRange. So the same
+        // flares seduce a head-on or long IR shot far more easily. 0.8.39 data: MMR-S3 head-on 10-17 km 0/9, rear 4-7 km 1/5.
+        // Skill >= 1: IR only from the rear quarter (aspect >= 120) inside 4 km, or a snap shot inside 2 km.
+        // Skill 0.5-1: rear quarter inside 6 km or anything inside 3 km. Below 0.5: stock (fires at max range).
+        private string IrShotBlock(WeaponInfo wi, Unit t, Vector3 tp, float d)
+        {
+            if (wi == null || !Memory.IsIR(wi) || !(t is Aircraft) || ac.skill < 0.5f - 1e-4f) return null;
+            float aspect = 90f;
+            if (t.rb != null && t.rb.linearVelocity.sqrMagnitude > 100f)
+                aspect = Vector3.Angle(Geo.Flat(t.rb.linearVelocity), Geo.Flat(Me - tp)); // 0 = its nose on us, 180 = we sit on its tail
+            bool high = ac.skill >= 1f - 1e-4f;
+            float rear = high ? 4000f : 6000f, snap = high ? 2000f : 3000f;
+            if (d <= snap) return null;
+            if (aspect >= 120f && d <= rear) return null;
+            return $"{wi.weaponName} at {d / 1000f:F1} km, aspect {aspect:F0} deg: IR only from the rear quarter inside {rear / 1000f:F0} km or inside {snap / 1000f:F0} km (flares)";
+        }
+
         /// Called before the stock missile shot. False holds fire this frame.
         internal bool AirShotAllowed()
         {
@@ -120,6 +140,12 @@ namespace AIPilotTuning
             if (t == null || wi == null || !Airborne(t) || wi.effectiveness.antiAir <= 0f || node.a2aShot >= 1f) return true;
             if (!TrackedPos(t, out Vector3 tp)) return true;
             float d = Vector3.Distance(tp, Me);
+            string irBlock = IrShotBlock(wi, t, tp, d);
+            if (irBlock != null)
+            {
+                if (Now - airHoldLog > 10f) { airHoldLog = Now; Plugin.Decision(ac, $"HOLD IR: {irBlock}"); }
+                return false;
+            }
             float r = AirShotRange(wi, t, tp, node.a2aShot);
             if (d <= r) return true;
             if (Now - airHoldLog > 10f)
@@ -191,6 +217,7 @@ namespace AIPilotTuning
                 Vector3 tp = t.pos;
                 float d = Vector3.Distance(tp, Me);
                 if (d <= tr.minRange || d > AirShotRange(aam.WeaponInfo, t.unit, tp, 0.8f)) continue;
+                if (IrShotBlock(aam.WeaponInfo, t.unit, tp, d) != null) continue;
                 if (Vector3.Angle(tp - Me, ac.transform.forward) > tr.minAlignment) continue;
                 TrackingInfo ti = HQ.GetTrackingData(t.unit.persistentID);
                 if (ti != null && ti.missileAttacks >= 2) continue;

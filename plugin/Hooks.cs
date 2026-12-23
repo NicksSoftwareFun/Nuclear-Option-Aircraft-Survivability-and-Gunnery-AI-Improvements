@@ -202,12 +202,26 @@ namespace AIPilotTuning
     [HarmonyPatch(typeof(AutopilotPlane), nameof(AutopilotPlane.AutoAim), new[] { typeof(GlobalPosition), typeof(bool), typeof(bool), typeof(bool), typeof(float), typeof(float), typeof(bool), typeof(float), typeof(Vector3) })]
     internal static class AutopilotPlane_AutoAim
     {
-        private static void Prefix(AutopilotPlane __instance, ref float bankAllowed)
+        private static void Prefix(AutopilotPlane __instance, ref GlobalPosition toDestination, bool runwayAlign, ref float bankAllowed)
         {
-            Brain b = Brain.Of(__instance.aircraft);
+            Aircraft ac = __instance.aircraft;
+            Brain b = Brain.Of(ac);
+            // 0.8.37: turn commit (tuned, air target), then the map edge guard (every AI aircraft, stock included)
+            if (ac != null && ac.Player == null && !ac.disabled && !runwayAlign && ac.radarAlt > 50f) // not on approach, landing or take-off
+            {
+                try
+                {
+                    if (b != null) Edge.TurnCommit(ac, b, ref toDestination);
+                    bool missile = b != null ? F.Evade(b.s) != F.EvadeNone : false;
+                    Edge.Guard(ac, ref toDestination, missile, b != null ? F.currentTarget(b.s) : null);
+                }
+                catch (System.Exception e) { Plugin.Warn("map edge / turn commit", e); }
+            }
             if (b == null) return;
             float cap = b.CurrentBankCap();
+            b.aimCallAt = Time.timeSinceLevelLoad; b.aimBankIn = bankAllowed;
             if (cap < bankAllowed) bankAllowed = cap;
+            b.aimBankOut = bankAllowed;
         }
     }
 }

@@ -7,8 +7,6 @@ use standoff and laser weapons sensibly, and stay to fight enemy aircraft
 when they still have air-to-air missiles. No cheating: only tracks their own
 side has and their own radar-warning bearings are used. Host only.
 
-PRERELEASE - expect balance changes.
-
 Install
 -------
 1. Install BepInEx 5 for Nuclear Option.

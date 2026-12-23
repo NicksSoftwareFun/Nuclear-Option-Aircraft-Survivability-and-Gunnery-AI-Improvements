@@ -95,6 +95,7 @@ namespace AIPilotTuning
         internal int lastStockMode = -1;
         internal int lastEvade;
         internal bool lastCm;
+        internal Missile ecmHold;
         internal GlobalPosition beamSource;
         internal float beamUntil = -1f;
         internal float jinkStart = -100f, lastImpact = 100f;
@@ -158,12 +159,38 @@ namespace AIPilotTuning
         // targets this pilot gave up on (no workable release point): skipped by targeting for a while
         internal readonly Dictionary<Unit, float> skipUntil = new Dictionary<Unit, float>();
         private int giveUps;
+        // 0.8.34: arrivals at a planned release point per target: {ammo at arrival, count}
+        private readonly Dictionary<Unit, int[]> rpTries = new Dictionary<Unit, int[]>();
 
         internal bool Skipped(Unit u) => u != null && skipUntil.TryGetValue(u, out float t) && Now < t;
 
         /// The re-plan budget is per target: when it runs out, drop that target (and anything it covers) for
         /// 3 minutes and go after other targets or the objective. Only go home after giving up on several in a row.
         private float lastGiveUp = -100f, gunPhaseAt = -100f;
+        private int AamLeft()
+        {
+            int n = 0;
+            foreach (WeaponStation w in ac.weaponStations)
+                if (w?.WeaponInfo != null && w.WeaponInfo.missile && w.WeaponInfo.effectiveness.antiAir >= 0.5f) n += w.Ammo;
+            return n;
+        }
+
+        /// Nearest enemy aircraft our side tracks (own tracks only), within range.
+        private bool EnemyAircraftWithin(float range, out Unit foe)
+        {
+            foe = null;
+            if (HQ == null) return false;
+            float best = range;
+            foreach (var kv in HQ.trackingDatabase)
+            {
+                if (!kv.Value.TryGetUnit(out Unit u) || !(u is Aircraft) || u.disabled || u.NetworkHQ == null || u.NetworkHQ == HQ) continue;
+                if (!HQ.TryGetKnownPosition(u, out GlobalPosition g)) continue;
+                float d = Vector3.Distance(g.ToLocalPosition(), Me);
+                if (d < best) { best = d; foe = u; }
+            }
+            return foe != null;
+        }
+
         private void GiveUp(string why, bool everything = false)
         {
             var dropped = new List<string>();
@@ -177,8 +204,11 @@ namespace AIPilotTuning
                 if (t != null) { skipUntil[t] = Now + 180f; dropped.Add(t.unitName); }
             }
             replans = 0;
+            // 0.8.34: breaking off an aircraft is not a failed strike: it doesn't count toward going home
+            Unit gt = planTarget != null && !planTarget.disabled ? planTarget : F.currentTarget(s);
+            bool airGiveUp = gt is Aircraft;
             // one give-up per re-plan cycle: repeated calls within seconds are the same failure, not new targets
-            if (Now - lastGiveUp > 10f) giveUps++;
+            if (Now - lastGiveUp > 10f && !airGiveUp) giveUps++;
             lastGiveUp = Now;
             // missiles and bombs gone but guns loaded: strafe what isn't covered by real air defence before going home
             if (Memory.MunitionsLeft(ac) <= 0 && Guns.DedicatedRoundsLeft(ac, out WeaponInfo gw) > 0 && Now - gunPhaseAt > 60f)
@@ -200,6 +230,17 @@ namespace AIPilotTuning
                     SetMode(TMode.None, null);
                     if (TryStartRecon()) return;
                     giveUps = g;
+                }
+                // 0.8.41: MunitionsLeft counts air-to-ground stores only, so a pure air-to-air fighter went home after one
+                // Scythe with both enemy fighters still airborne (BVR Revoker R9 run 1). Fighters with AAMs left and an enemy
+                // aircraft known within 80 km stay in the fight under the stock air-to-air logic. Vagrant and Compass
+                // (antiAir 0.62) go home; Alkyon (0.7) has air-to-air loadouts and goes hunting -> gate at 0.68.
+                if (Memory.MunitionsLeft(ac) <= 0 && ac.definition != null && ac.definition.roleIdentity.antiAir >= 0.68f && AamLeft() > 0 && EnemyAircraftWithin(80000f, out Unit foe))
+                {
+                    giveUps = 0;
+                    SetMode(TMode.None, null);
+                    Plugin.Decision(ac, $"{why}; no ground target, but {AamLeft()} air-to-air missiles left and {foe.unitName} known at {Vector3.Distance(foe.transform.position, Me) / 1000f:F1} km -> stay in the air fight");
+                    return;
                 }
                 GoHome($"{why}; gave up on {giveUps} targets in a row without a release");
                 return;
@@ -423,7 +464,7 @@ namespace AIPilotTuning
         private float ThreatRange(Unit u)
         {
             foreach (Threat t in Threats) if (t.unit == u) return t.range;
-            return u == null ? 0f : u is Aircraft ? u.GetMaxRangeAntiAir() : Memory.SurfaceRange(u);
+            return u == null ? 0f : u is Aircraft ? u.GetMaxRangeAntiAir() : Memory.SiteRange(u);
         }
 
         /// A known threat that could engage point p: inside its range and with terrain line of sight to it.
@@ -660,22 +701,46 @@ namespace AIPilotTuning
         /// off the nose, and the combat state passes it bankAllowed = 180. Its own low-altitude limit only starts below
         /// ~300 m and allows ~100 deg at 150 m. Below 300 m in these turns we pass a real bank limit instead (Hooks:
         /// AutopilotPlane_AutoAim): 60 deg, 45 deg while sinking.
+        /// 0.8.34 (Inverno, 0.8.33): GROUND still fired at a median 85 deg bank. The cap only applied below 300 m radar
+        /// altitude, but 86 of 125 Egress GROUND triggers came above 300 m (median 338 m, sinking 20-40 m/s): the
+        /// aircraft rolled past 80 deg while the cap was off, then GroundGuard caught it on the way down. The stock
+        /// autopilot's own limit (Lerp(45,180) over 50-300 m of radar altitude + 3 s of sink) allows ~150 deg there.
+        /// Now: in every plugin mode, while radar altitude + 6 s of sink is below 1200 m, 60 deg (45 sinking > 3 m/s).
         internal float BankCap = 180f;
-        internal float CurrentBankCap() => (mode == TMode.Egress || mode == TMode.Reposition) && ac.radarAlt <= 300f ? BankCap : 180f;
+        internal float CurrentBankCap() => BankCap;
+        // diagnostics: what the AutoAim prefix last saw (Hooks.AutopilotPlane_AutoAim)
+        internal float aimCallAt = -100f, aimBankIn, aimBankOut;
+        private int bankDiag;
+        private float evadeBankLog = -100f;
 
         private void BankGuard()
         {
             BankCap = 180f;
-            if (mode != TMode.Egress && mode != TMode.Reposition) return;
-            if (ac.radarAlt > 300f) return;
-            float vy = ac.rb != null ? ac.rb.linearVelocity.y : 0f;
+            if (mode == TMode.None || ac.rb == null) return;
+            float vy = ac.rb.linearVelocity.y;
+            float proj = ac.radarAlt + Mathf.Min(vy, 0f) * 6f;
+            if (proj > 1200f) return;
+            // 0.8.37: a missile inbound at us -> evasive turns keep full roll unless the ground is close (< 300 m in 6 s)
+            if (F.Evade(s) != F.EvadeNone && proj >= 300f)
+            {
+                if (Now - evadeBankLog > 10f) { evadeBankLog = Now; Plugin.Decision(ac, $"BANK FREE: missile inbound, {ac.radarAlt:F0} m, sink {-vy:F0} m/s -> no bank limit for the evasion"); }
+                return;
+            }
             BankCap = vy < -3f ? 45f : 60f;
             float roll = Mathf.Abs(Mathf.DeltaAngle(0f, ac.transform.eulerAngles.z));
-            if (roll > 70f && Now - bankLog > 10f) { bankLog = Now; Plugin.Decision(ac, $"BANK: {roll:F0} deg at {ac.radarAlt:F0} m in {mode} -> bank limited to {BankCap:F0} deg"); }
+            if (roll > 70f && Now - bankLog > 10f)
+            {
+                bankLog = Now;
+                Plugin.Decision(ac, $"BANK: {roll:F0} deg at {ac.radarAlt:F0} m in {mode} -> bank limited to {BankCap:F0} deg");
+                // first 40 per aircraft: did the stock autopilot actually get the cap this frame?
+                if (bankDiag++ < 40)
+                    Plugin.Decision(ac, $"BANK DIAG: AutoAim prefix {(Now - aimCallAt < 0.5f ? $"ran {Now - aimCallAt:F2} s ago" : $"NOT CALLED for {Now - aimCallAt:F1} s")}, bankAllowed in {aimBankIn:F0} -> out {aimBankOut:F0}, roll rate {(ac.rb.angularVelocity.magnitude * Mathf.Rad2Deg):F0} deg/s, sink {-vy:F0} m/s, effort {F.aimEffort(s):F2}");
+            }
         }
 
         internal void RunMode()
         {
+            if (pushSam != null && PushTick(F.currentTarget(s), false)) return;
             RunModeSteer();
             BankGuard();
             SpeedGuard();
@@ -844,9 +909,130 @@ namespace AIPilotTuning
             return e;
         }
 
+        // ------------------------------------------------------------------ push, shoot, leave (0.8.36)
+        // "Flying inside an air defense network is going to be a fact of life sometimes ... They should
+        // be able to push inside for a shot, ecm, and then leave." Inside a known SAM ring that can see us: commit to the
+        // attack if the shot comes within an exposure budget (skill-scaled, half against short-range SAMs, counting time
+        // already inside), stay committed through locks and launches (stock evasion defends: beam + ECM in the notch),
+        // then leave the ring after the shot or when the budget is spent. ECM is defensive only: no ECM here.
+        private Unit pushSam, pushTarget;
+        private float pushEnd, pushBudget;
+        private readonly Dictionary<Unit, float> pushLastRun = new Dictionary<Unit, float>();
+        private readonly Dictionary<Unit, float> insideSince = new Dictionary<Unit, float>();
+        private readonly Dictionary<Unit, float> pushRefused = new Dictionary<Unit, float>(); // target -> time decided "no"
+
+        private float PushBudgetFor(Unit sam, float rng)
+        {
+            float sk = Mathf.Clamp(node.skill, 0f, 2f);
+            float b = sk <= 1f ? Mathf.Lerp(Plugin.PushBudget0.Value, Plugin.PushBudget1.Value, sk) : Mathf.Lerp(Plugin.PushBudget1.Value, Plugin.PushBudget2.Value, sk - 1f);
+            if (rng <= 15000f) b *= Plugin.PushShortFactor.Value;
+            return b;
+        }
+
+        /// Seconds until the current weapon can release on the target: gap to its range (or to the planned release
+        /// point) over closing speed, plus time to line up and, if hidden, to climb for line of sight.
+        private float TimeToShot(Unit target, WeaponStation st)
+        {
+            if (target == null || st == null || st.WeaponInfo == null || st.Ammo <= 0 || ac.rb == null) return 999f;
+            float d = F.targetDist(s);
+            float gap;
+            if (planTarget == target && mode == TMode.Reposition) gap = Geo.FlatDist(attackPoint, Me);
+            else gap = Mathf.Max(0f, d - st.WeaponInfo.targetRequirements.maxRange * 0.9f);
+            Vector3 dir = TrackedPos(target, out Vector3 tp) ? (tp - Me).normalized : ac.transform.forward;
+            float closure = Mathf.Max(Vector3.Dot(ac.rb.linearVelocity, dir), 60f);
+            if (target is Aircraft && target.rb != null) closure = Mathf.Max(closure - Vector3.Dot(target.rb.linearVelocity, dir), 60f);
+            float t = gap / closure + F.targetAngle(s) / 30f;
+            if (F.targetObscured(s)) t += 5f;
+            return t;
+        }
+
+        /// True when the attack goes on (committed push); false = old break-off rule.
+        private bool TryPush(Unit sam, Unit target, WeaponStation st, float dist, float rng, string why)
+        {
+            if (target == null || st == null) return false;
+            if (!insideSince.ContainsKey(sam) || Now - insideSince[sam] > 120f) insideSince[sam] = Now;
+            float tts = TimeToShot(target, st);
+            if (pushSam != null && pushTarget == target)
+            {
+                // committed: locks and launches don't cancel while the shot is still coming
+                if (why == "missile launch" && tts <= Plugin.ShootFirstSeconds.Value && dist > Plugin.ShootFirstMissileKm.Value * 1000f && F.targetDist(s) <= st.WeaponInfo.targetRequirements.maxRange)
+                {
+                    Plugin.Decision(ac, $"PUSH: missile from {sam.unitName} at {dist / 1000f:F1} km, shot {tts:F0} s away -> SHOOT FIRST ({st.WeaponInfo.weaponName}), then defend");
+                    QuickRelease(st, target, true);
+                    return true;
+                }
+                if (why == "missile launch") Plugin.Decision(ac, $"PUSH: missile from {sam.unitName} at {dist / 1000f:F1} km, shot {tts:F0} s away -> defend (beam, notch ECM), back in while the budget lasts ({pushEnd - Now:F0} s)");
+                return true;
+            }
+            if (pushSam != null) return true; // already committed on another ring for this target run
+            // 0.8.46: cycle 7, a Revoker on an air-to-air sortie with no air target left took a 20 mm cannon run at the MSV
+            // Radar inside its R9 ring and was shot down. A fighter's cannon against a ground target is never worth a push
+            // into a radar SAM ring; strike sorties (ground stores) keep their rule.
+            if (!StrikeSortie && !Expendable && st.WeaponInfo != null && st.WeaponInfo.gun && !(target is Aircraft) && !Jamming.IrOrGun(sam))
+            {
+                Plugin.Decision(ac, $"NO PUSH into {sam.unitName}: fighter sortie, {st.WeaponInfo.weaponName} run on {target.unitName} is not worth a radar SAM ring");
+                pushRefused[target] = Now;
+                return false;
+            }
+            if (!Expendable && pushRefused.TryGetValue(target, out float rt) && Now - rt < 60f) return false;
+            if (pushLastRun.TryGetValue(sam, out float lr) && Now - lr < Plugin.PushCooldown.Value && !Expendable)
+            {
+                Plugin.Decision(ac, $"NO PUSH into {sam.unitName}: a run on it {Now - lr:F0} s ago (one per {Plugin.PushCooldown.Value:F0} s)");
+                return false;
+            }
+            PowerSupply ps = ac.GetPowerSupply();
+            float charge = ps != null ? ps.GetCharge() : 0f;
+            if (!Jamming.IrOrGun(sam) && charge < Plugin.PushMinEcmCharge.Value && Expendable) ExpLog($"{sam.unitName} ring with ECM charge {charge * 100f:F0}%");
+            else if (!Jamming.IrOrGun(sam) && charge < Plugin.PushMinEcmCharge.Value)
+            {
+                Plugin.Decision(ac, $"NO PUSH into {sam.unitName}: radar SAM and ECM charge {charge * 100f:F0}% (need {Plugin.PushMinEcmCharge.Value * 100f:F0}% for the notch)");
+                pushRefused[target] = Now;
+                return false;
+            }
+            float budget = PushBudgetFor(sam, rng) * (Expendable ? 3f : 1f);
+            float spent = Now - insideSince[sam];
+            if (tts + spent > budget)
+            {
+                Plugin.Decision(ac, $"NO PUSH: {tts:F0} s to a shot on {target.unitName} inside {sam.unitName} ring ({spent:F0} s already inside), budget {budget:F0} s");
+                pushRefused[target] = Now;
+                return false;
+            }
+            pushSam = sam; pushTarget = target; pushBudget = budget; pushEnd = Now + budget - spent;
+            pushLastRun[sam] = Now;
+            Plugin.Decision(ac, $"PUSH: {tts:F0} s to shot on {target.unitName} with {st.WeaponInfo.weaponName} inside {sam.unitName} ring ({dist / 1000f:F1} km, its range {rng / 1000f:F0} km), budget {budget:F0} s{(spent > 1f ? $" ({spent:F0} s already used)" : "")}");
+            return true;
+        }
+
+        /// Runs every stock mode check while committed. True when it took over (LEAVE started).
+        private bool PushTick(Unit target, bool launched)
+        {
+            if (pushSam == null) return false;
+            string why = null;
+            if (pushSam.disabled) why = $"{pushSam.unitName} destroyed";
+            else if (launched) why = "shot away";
+            else if (pushTarget == null || pushTarget.disabled) why = "target gone";
+            else if (target != pushTarget) why = "target changed";
+            else if (Now > pushEnd) why = $"budget {pushBudget:F0} s spent without a shot";
+            if (why == null) return false;
+            Unit sam = pushSam;
+            pushSam = null; pushTarget = null;
+            insideSince.Remove(sam);
+            if (sam.disabled) { Plugin.Decision(ac, $"LEAVE not needed: {why}"); return false; }
+            if (Expendable && pushTarget == null && target != null && !target.disabled && (Memory.MunitionsLeft(ac) > 0 || AamLeft() > 0) && why != "target gone")
+            { ExpLog($"{why} inside the {sam.unitName} ring, still armed with a target: no LEAVE"); return false; }
+            bool stillInside = TrackedPos(sam, out Vector3 sp) && Vector3.Distance(sp, Me) < ThreatRange(sam) * node.threatMargin;
+            if (!stillInside) { Plugin.Decision(ac, $"PUSH over ({why}), already outside the {sam.unitName} ring"); return false; }
+            Plugin.Decision(ac, $"LEAVE: {why} -> out of the {sam.unitName} ring by the shortest exit / cover, no new run on it for {Plugin.PushCooldown.Value:F0} s");
+            pushLastRun[sam] = Now;
+            StartEgress(sam);
+            return true;
+        }
+
         // ------------------------------------------------------------------ the decision when a threat appears
-        private float shipSeenLog = -100f;
-        internal float dragLog = -100f;
+        private float shipSeenLog = -100f, airSamLog = -100f, aamPickAt = -100f;
+        private WeaponStation aamHeld; private Unit aamHeldTarget; private float aamShortRange; private string aamShortName;
+        // 0.8.34: this egress broke off an attack on an aircraft; resume the air fight afterwards, don't re-plan a strike
+        private bool airEgress;
 
         /// Air defence, radar or a ship: the targets that keep killing us, worth a less-than-ideal shot.
         private static bool Important(Unit t) =>
@@ -858,6 +1044,8 @@ namespace AIPilotTuning
             if (Now < decisionCooldown && Now >= decisionCooldown - 10f) return;
             Unit target = F.currentTarget(s);
             int m = F.Mode(s);
+            // 0.8.41: strike sortie briefly on an air target (opportunistic AAM) -> threats are judged against the ground target
+            if (target is Aircraft && StrikeSortie && strikeGround != null && !strikeGround.disabled && Now - strikeGroundAt < 120f) target = strikeGround;
             if (target == null || target.disabled || mode != TMode.None || m == F.NoTarget || m == F.BreakOffAttack || m == F.Jammer || salvoLeft > 0 || mixLeft > 0)
             {
                 if (Now - lastAvoidLog > 10f) { lastAvoidLog = Now; Plugin.Decision(ac, $"Threat {unit.unitName} ({why}) while not attacking -> keep clear"); }
@@ -871,6 +1059,11 @@ namespace AIPilotTuning
                 if (Now - shipSeenLog > 20f) { shipSeenLog = Now; Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km) -> a ship seeing us is not a reason to break off, pressing on until it fires"); }
                 return;
             }
+            if (Expendable && why != "missile launch")
+            {
+                ExpLog($"{unit.unitName} {why} at {dist / 1000f:F1} km, attack on {target.unitName} goes on");
+                return;
+            }
             float rng = ThreatRange(unit);
             if (rng <= 0f) rng = 5000f;
             bool inside = dist < rng * node.threatMargin;
@@ -879,6 +1072,31 @@ namespace AIPilotTuning
             {
                 Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km) -> {(laserState == 1 ? "laser shot about to leave the rail" : "laser missile in flight")}, hold the laser on {target.unitName}");
                 return;
+            }
+            // 0.8.34 (Inverno: Vortexes never fought BVR): against an aircraft, a known SAM's ring alone
+            // is not a reason to break off. The R9 Stratolance reaches 50 km and covers most of a valley; the strike
+            // rule turned every Vortex away from its air target and sent it home. Break only when the site has us in
+            // view (radar lock), fires, or shoots at us.
+            // 0.8.35 (Inverno 0.8.34: 8 fighters died to SAMs within 90 s of pressing on through a ring): ignore the ring
+            // only when that SAM can't see us (terrain) or we are beyond 70% of its range, and never for short-range
+            // SAMs (15 km or less: Boltstrike, AFV8, AeroSentry, Linebreaker). Otherwise the old break-off rule.
+            if (target is Aircraft && why != "missile launch" && why != "radar warning" && why != "gunfire")
+            {
+                bool shortSam = !(unit is Aircraft) && rng <= 15000f;
+                bool masked = false;
+                if (TrackedPos(unit, out Vector3 sp))
+                {
+                    Vector3 eye = sp; eye.y = Geo.Ground(sp) + 10f;
+                    masked = !Geo.Los(eye, Me);
+                }
+                bool far = dist > rng * 0.7f;
+                if (unit is Aircraft || (!shortSam && (masked || far)))
+                {
+                    decisionCooldown = Now + 8f;
+                    if (Now - airSamLog > 15f) { airSamLog = Now; Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km, its range {rng / 1000f:F0} km) -> air target {target.unitName}: {(masked ? "masked by terrain from it" : far ? "beyond 70% of its range" : "an aircraft")}, pressing on until it locks or fires"); }
+                    return;
+                }
+                if (Now - airSamLog > 15f) { airSamLog = Now; Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km, its range {rng / 1000f:F0} km) -> air target {target.unitName}: {(shortSam ? "short-range SAM" : "inside 70% of its range")} and it can see us -> push-or-leave rule"); }
             }
             // a site behind a hill can't engage us: stay masked and carry on instead of breaking off
             if (why == "spotted" && TrackedPos(unit, out Vector3 up0))
@@ -897,7 +1115,16 @@ namespace AIPilotTuning
                 Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km) -> not real air defence, pressing the {st.WeaponInfo.weaponName} run on {target.unitName}");
                 return;
             }
-            List<ReleaseOption> opts = ReleaseOptions(target);
+            // 0.8.44: against an aircraft on a pure air-to-air sortie (no ground stores left) the quick-release path is a strike
+            // rule leaking into air combat: it fired Scythes at 38 km under an R9 radar warning (0 of 6 hit, cycle 2) and
+            // switched to the MMR-S3 at 10-18 km past the IR shot rule (cycle 3). The missile now goes out only on the normal
+            // air-to-air shot rule (AirShotAllowed); the SAM is handled by push-or-leave and the notch. Strike sorties keep it.
+            // 0.8.45: cycle 5 lost 6 fighters to R9s (cycle 4: 4) because this used to return here, which also skipped the
+            // push-or-leave rule below: with no quick release they no longer egressed either and flew on into the R9.
+            // Now only the release branches are skipped; push-or-leave and BREAK OFF still run.
+            bool airOnly = target is Aircraft && !StrikeSortie;
+            if (airOnly && Now - airSamLog > 15f) { airSamLog = Now; Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km, its range {rng / 1000f:F0} km) -> air target {target.unitName}: no early release, normal shot rules, push-or-leave"); }
+            List<ReleaseOption> opts = airOnly ? new List<ReleaseOption>() : ReleaseOptions(target);
             ReleaseOption cur = opts.Find(o => o.st == st);
             List<ReleaseOption> others = opts.FindAll(o => o.st != st);
             others.Sort((a, b) => a.ideal != b.ideal ? (a.ideal ? -1 : 1) : b.opp.CompareTo(a.opp));
@@ -933,7 +1160,7 @@ namespace AIPilotTuning
             }
             // a ship's missile takes a long time to arrive. Against an important target (air defence) a
             // confident early release beats throwing the whole run away: widen the early-release window and fire.
-            if (shipShot)
+            if (shipShot && !airOnly)
             {
                 List<ReleaseOption> wide = ReleaseOptions(target, node.earlyReleaseRange * 1.25f, node.earlyReleaseAngle * 2f);
                 wide.Sort((a, b) => b.opp.CompareTo(a.opp));
@@ -944,7 +1171,7 @@ namespace AIPilotTuning
                     return;
                 }
             }
-            if (node.popup && why != "missile launch" && F.targetObscured(s))
+            if (!airOnly && node.popup && why != "missile launch" && F.targetObscured(s))
             {
                 WeaponStation best = null;
                 float bo = 0f;
@@ -969,6 +1196,7 @@ namespace AIPilotTuning
                 Plugin.Decision(ac, head + " -> radar lock only, pressing on until a launch");
                 return;
             }
+            if ((inside || why == "missile launch" || why == "radar warning") && !(unit is Aircraft) && TryPush(unit, target, st, dist, rng, why)) return;
             if (inside || why == "missile launch" || why == "radar warning")
             {
                 string reason;
@@ -979,6 +1207,7 @@ namespace AIPilotTuning
                 Plugin.Decision(ac, head + $" -> BREAK OFF: no weapon can release in time ({reason})");
                 if (shipShot) F.missileReactTime(s) = reactBefore;
                 StartEgress(unit);
+                airEgress = target is Aircraft;
                 return;
             }
             Plugin.Decision(ac, head + " -> continue, outside its envelope");
@@ -1278,6 +1507,70 @@ namespace AIPilotTuning
         // rocket pass and circles slow and close over the convoy, inside all of them. After a close pass: extend
         // out past their guns at full power, low, then turn in for the next pass from a straight run-in.
         private int prevStock = -1;
+
+        // 0.8.41: a strike sortie (air-to-ground stores still aboard) keeps its ground attack. The stock AI may
+        // switch the main target to an enemy aircraft; then an AAM shot is allowed only if that aircraft is already inside
+        // the missile's envelope and launch cone, and the ground target is put back straight away. No chase, no TURN COMMIT,
+        // no crank, no AAM PICK, no PUSH/LEAVE or strike-plan reset from that shot.
+        private Unit strikeGround; private float strikeGroundAt; private float oppStart;
+        internal bool StrikeSortie => Memory.MunitionsLeft(ac) > 0;
+
+        // "a hammerhead is an expendable one way platform and should push into danger more often to achieve kills".
+        // One list so other drones can be added. Expendable aircraft keep missile evasion, terrain and map-edge guards; they
+        // drop the exposure rules (push budget x3, no cooldown / ECM-charge refusal, no break-off on locks or sightings,
+        // no LEAVE after a shot while armed with a target, release points inside rings accepted).
+        internal static readonly string[] ExpendableTypes = { "Q-4D Hammerhead" };
+        internal bool Expendable => ac.definition != null && System.Array.IndexOf(ExpendableTypes, ac.definition.unitName) >= 0;
+        private float expLog = -100f;
+        internal void ExpLog(string what) { if (Now - expLog > 10f) { expLog = Now; Plugin.Decision(ac, "EXPENDABLE: pressing on (" + what + ")"); } }
+        private bool sortieLogged;
+        internal void LogSortie()
+        {
+            if (sortieLogged || node == null) return;
+            sortieLogged = true;
+            int g = Memory.MunitionsLeft(ac);
+            Plugin.Decision(ac, g > 0 ? $"SORTIE strike: {g} ground munitions{(Expendable ? ", expendable" : "")}"
+                                      : $"SORTIE fighter: no ground stores, air-to-air role {ac.definition.roleIdentity.antiAir:F2}{(Expendable ? ", expendable" : "")}");
+        }
+
+        private WeaponStation BestGroundStation(Unit g)
+        {
+            WeaponStation best = null; float bo = -1f;
+            foreach (WeaponStation w in ac.weaponStations)
+            {
+                WeaponInfo wi = w?.WeaponInfo;
+                if (wi == null || w.Ammo <= 0 || wi.gun || wi.jammer || wi.effectiveness.antiSurface <= 0f || IsScanner(wi)) continue;
+                float o = Opportunity(w, g);
+                if (o > bo) { bo = o; best = w; }
+            }
+            return best;
+        }
+
+        /// True when this tick was handled (ground target restored or opportunistic shot in progress).
+        private bool StrikeGuard(ref Unit target, ref WeaponStation st, int m)
+        {
+            if (!StrikeSortie) { strikeGround = null; return false; }
+            if (target != null && !(target is Aircraft) && !(target is Missile)) { strikeGround = target; strikeGroundAt = Now; oppStart = 0f; return false; }
+            if (!(target is Aircraft air) || strikeGround == null || strikeGround.disabled || Now - strikeGroundAt > 120f) return false;
+            // in the envelope and cone of the selected AAM right now: give the stock shot up to 3 s, then go back
+            WeaponInfo wi = st?.WeaponInfo;
+            bool inEnvelope = false;
+            if (wi != null && wi.missile && wi.effectiveness.antiAir >= 0.3f && st.Ammo > 0 && TrackedPos(air, out Vector3 ap))
+            {
+                float d = Vector3.Distance(ap, Me);
+                inEnvelope = d > wi.targetRequirements.minRange && d < wi.targetRequirements.maxRange
+                    && Vector3.Angle(ap - Me, ac.transform.forward) < wi.targetRequirements.minAlignment;
+            }
+            if (inEnvelope && (oppStart == 0f || Now - oppStart < 3f)) { if (oppStart == 0f) oppStart = Now; return true; }
+            WeaponStation gs = BestGroundStation(strikeGround);
+            if (gs == null) return false;
+            F.SetStockTarget(s, strikeGround, gs);
+            F.SetMode(s, F.FlyingToTarget);
+            Plugin.Decision(ac, $"OPPORTUNISTIC AAM {(oppStart > 0f ? "window over" : "not in envelope")} on {air.unitName} -> back to {strikeGround.unitName} with {gs.WeaponInfo.weaponName}");
+            oppStart = 0f;
+            target = strikeGround; st = gs;
+            return true;
+        }
         private Vector3 extendDir, extendFrom;
         private float extendDist;
         private Unit extendTarget;
@@ -1371,6 +1664,7 @@ namespace AIPilotTuning
             egressUntil = Now + node.egressTime;
             F.allowTargetAssessment(s) = false;
             salvoLeft = 0; mixLeft = 0;
+            airEgress = false;
             SetMode(TMode.Egress, $"EGRESS{(from != null ? " away from " + from.unitName : "")}: low, beam any radar tracking us, then re-plan");
         }
 
@@ -1391,6 +1685,7 @@ namespace AIPilotTuning
             if (Now > egressUntil && (!inside || timeout))
             {
                 Plugin.Decision(ac, timeout ? "Egress 90 s and still inside a known SAM range -> re-plan from here" : "Egress complete: no known air defence can see us (out of range or masked by terrain)");
+                if (airEgress) { airEgress = false; Resume("Egress was from an air fight -> back to the air target, not a strike re-plan"); return; }
                 if (node.replan && replans < node.maxReplans) PlanAttack(false, false);
                 else if (node.replan) GiveUp("RE-PLAN limit reached");
                 else Resume("Back to the attack");
@@ -1536,6 +1831,7 @@ namespace AIPilotTuning
         /// Pick a target, weapon and release point outside known SAM coverage (or, relaxed, the least exposed one).
         internal void PlanAttack(bool relaxed, bool suppress)
         {
+            if (Expendable && !relaxed) { relaxed = true; ExpLog("release points inside SAM rings accepted, least exposed preferred"); }
             float bestScore = 0f;
             Unit bu = null; WeaponStation bst = null; Vector3 bp = Vector3.zero; bool bpop = false;
             var seenInfo = new HashSet<WeaponInfo>();
@@ -1555,9 +1851,9 @@ namespace AIPilotTuning
                     bool bomb = wi.bomb || wi.glideBomb;
                     bool hunt = sam && (IsNuisance(u) || suppress || node.sead == "engage" || huntSite == u) && !bomb && Geo.FlatDist(up, Me) < 30000f;
                     float R0 = bomb ? 3500f : wi.targetRequirements.maxRange * (hunt ? 0.9f : 0.85f);
-                    // glide bombs are standoff weapons: plan the release from as far as the bomb glides after a pop-up
-                    // to ~800 m above the target (a Vagrant waited until a few km out)
-                    if (wi.glideBomb) R0 = Mathf.Min(Glide.Reach(wi, 800f, Mathf.Max(ac.speed, 200f), AltOf(up)) * 0.9f, 30000f);
+                        // glide bombs are standoff weapons: plan the release from as far as the bomb glides after a pop-up
+                        // to ~800 m above the target (a Vagrant waited until a few km out)
+                        if (wi.glideBomb) R0 = Mathf.Min(Glide.Reach(wi, 800f, Mathf.Max(ac.speed, 200f), AltOf(up)) * 0.9f, 30000f);
                     // free-fall bombs: start far enough out to line up before the stock bomb run's break-off distance
                     if (Gravity(wi)) R0 = Mathf.Max(R0, BombBreakDist(MinAlt + 60f) + 2500f);
                     // moving target: release closer so the missile still reaches it (stock uses 0.7 x range too)
@@ -1719,6 +2015,18 @@ namespace AIPilotTuning
             }
             if (Geo.FlatDist(attackPoint, Me) < (MaskedHunt(t) ? 1500f : 2500f))
             {
+                // 0.8.34 (Inverno: Brawlers flew "At release point ... climb until we see it" on the same Linebreaker
+                // 4-5 times without a release): a third arrival on the same target with the same ammo -> skip it
+                int ammoNow = planStation != null ? planStation.Ammo : -1;
+                if (rpTries.TryGetValue(t, out int[] rp) && rp[0] == ammoNow) rp[1]++;
+                else rp = new[] { ammoNow, 1 };
+                rpTries[t] = rp;
+                if (rp[1] > 2)
+                {
+                    rpTries.Remove(t);
+                    GiveUp($"RELEASE POINT: {rp[1] - 1} climbs on {t.unitName} came to nothing (no release)");
+                    return;
+                }
                 if (plannedPopup)
                 {
                     plannedPopup = false;
@@ -2171,6 +2479,7 @@ namespace AIPilotTuning
                 return true;
             }
             if (!ReconGoal(out Vector3 goal, out string name)) return false;
+            goal = Geo.LandCentre(goal, out bool movedC);
             reconGoalG = goal.ToGlobalPosition();
             reconGoalName = name;
             // search legs: run in to the goal, then a clover of points around it so our sensors see the whole area
@@ -2179,11 +2488,13 @@ namespace AIPilotTuning
             Vector3 inb = Geo.Flat(goal - Me).normalized;
             if (inb.sqrMagnitude < 0.5f) inb = Geo.Flat(ac.transform.forward).normalized;
             Vector3 side = Vector3.Cross(Vector3.up, inb);
-            reconLegs.Add((goal - inb * r).ToGlobalPosition());
-            reconLegs.Add((goal + side * r).ToGlobalPosition());
-            reconLegs.Add((goal + inb * r).ToGlobalPosition());
-            reconLegs.Add((goal - side * r).ToGlobalPosition());
+            reconLegs.Add(Geo.LandLeg(goal, goal - inb * r).ToGlobalPosition());
+            reconLegs.Add(Geo.LandLeg(goal, goal + side * r).ToGlobalPosition());
+            reconLegs.Add(Geo.LandLeg(goal, goal + inb * r).ToGlobalPosition());
+            reconLegs.Add(Geo.LandLeg(goal, goal - side * r).ToGlobalPosition());
             reconLegs.Add(goal.ToGlobalPosition());
+            int wet = 0; foreach (GlobalPosition lg in reconLegs) if (!Geo.Land(lg.ToLocalPosition())) wet++;
+            Plugin.Decision(ac, $"RECON route: {reconLegs.Count - wet} land points, {wet} over water{(movedC ? ", centre moved from the sea to the nearest land" : "")}");
             reconLeg = 0;
             reconStart = Now;
             reconUntil = Now + node.reconTime;
@@ -2274,6 +2585,9 @@ namespace AIPilotTuning
             WeaponStation st = ac.weaponManager.currentWeaponStation;
             bool launched = launchedSinceCheck;
             launchedSinceCheck = false;
+            LogSortie();
+            if (StrikeGuard(ref target, ref st, m)) return;
+            if (PushTick(target, launched)) return;
             SelfDefence();
             LaserOnStation();
             int prevM = prevStock;
@@ -2323,7 +2637,7 @@ namespace AIPilotTuning
             }
 
             // air-to-air shot at a fighter that can shoot back: crank instead of flying on at it
-            if (launched && target != null && Airborne(target) && node.a2aCrank && mode == TMode.None && HasAam(target)
+            if (launched && !StrikeSortie && target != null && Airborne(target) && node.a2aCrank && mode == TMode.None && HasAam(target)
                 && lastMissile != null && lastMissile.GetWeaponInfo() != null && lastMissile.GetWeaponInfo().effectiveness.antiAir >= 0.3f)
             {
                 StartCrank(target, lastMissile);
@@ -2395,6 +2709,73 @@ namespace AIPilotTuning
                 }
             }
 
+            // 0.8.34: against an aircraft beyond the selected missile's reach, use the longest-reaching air-to-air missile
+            // we carry that does reach it (stock kept an IRM-S2 selected at 50 km with Scythes on the rails)
+            // 0.8.39: a picked long-range AAM sticks: the stock weapon choice keeps putting the short missile back, so the pick is
+            // re-applied every tick until the target is inside the short missile's reach or the long one is empty
+            if (aamHeld != null && StrikeSortie) { aamHeld = null; aamHeldTarget = null; }
+            if (aamHeld != null)
+            {
+                float hd = F.targetDist(s);
+                string drop = null;
+                if (!(target is Aircraft)) drop = "target is not an aircraft";
+                else if (target != aamHeldTarget) { aamHeldTarget = target; } // 0.8.41: new enemy fighter, keep the long missile (range check below)
+                else if (aamHeld.Ammo <= 0) drop = $"{aamHeld.WeaponInfo.weaponName} empty";
+                else if (hd <= aamShortRange) drop = $"inside {aamShortName} reach ({hd / 1000f:F1} km)";
+                else if (!(m == F.FlyingToTarget || m == F.UsingMissiles)) drop = null; // not attacking right now: keep the hold, don't touch the stock choice
+                if (drop != null) { Plugin.Decision(ac, $"AAM PICK released: {drop}"); aamHeld = null; aamHeldTarget = null; }
+                else if ((m == F.FlyingToTarget || m == F.UsingMissiles) && st != aamHeld) { F.SetStockTarget(s, target, aamHeld); st = aamHeld; }
+            }
+            if (aamHeld == null && !StrikeSortie && (m == F.FlyingToTarget || m == F.UsingMissiles) && target is Aircraft && st != null && st.WeaponInfo != null && Now - aamPickAt > 3f)
+            {
+                aamPickAt = Now;
+                float td = F.targetDist(s);
+                // 0.8.41: the stock choice often starts the attack on the long missile, then drops back to the short one around
+                // 40-50 km (PALA Revokers in the R9 lane: no Scythe selected when the R9 lock came, first shot at 13-17 km).
+                // If the long missile is already selected and the target is beyond the short one's reach, latch it as the hold.
+                WeaponStation shortSt = null;
+                foreach (WeaponStation w in ac.weaponStations)
+                {
+                    WeaponInfo wi = w?.WeaponInfo;
+                    if (wi == null || w == st || w.Ammo <= 0 || !wi.missile || wi.effectiveness.antiAir < 0.5f) continue;
+                    if (shortSt == null || wi.targetRequirements.maxRange < shortSt.WeaponInfo.targetRequirements.maxRange) shortSt = w;
+                }
+                if (shortSt != null && st.WeaponInfo.missile && st.WeaponInfo.effectiveness.antiAir >= 0.5f && st.Ammo > 0
+                    && st.WeaponInfo.targetRequirements.maxRange > shortSt.WeaponInfo.targetRequirements.maxRange
+                    && td > shortSt.WeaponInfo.targetRequirements.maxRange && td <= st.WeaponInfo.targetRequirements.maxRange * 2f)
+                {
+                    bool longest = true;
+                    foreach (WeaponStation w in ac.weaponStations)
+                        if (w?.WeaponInfo != null && w != st && w.Ammo > 0 && w.WeaponInfo.missile && w.WeaponInfo.effectiveness.antiAir >= 0.5f
+                            && w.WeaponInfo.targetRequirements.maxRange > st.WeaponInfo.targetRequirements.maxRange) longest = false;
+                    if (longest)
+                    {
+                        Plugin.Decision(ac, $"AAM PICK: holding {st.WeaponInfo.weaponName} on {target.unitName} at {td / 1000f:F1} km (beyond {shortSt.WeaponInfo.weaponName} {shortSt.WeaponInfo.targetRequirements.maxRange / 1000f:F1} km)");
+                        aamShortRange = shortSt.WeaponInfo.targetRequirements.maxRange; aamShortName = shortSt.WeaponInfo.weaponName;
+                        aamHeld = st; aamHeldTarget = target;
+                    }
+                }
+                else if (td > st.WeaponInfo.targetRequirements.maxRange)
+                {
+                    WeaponStation far = null;
+                    float fr = st.WeaponInfo.targetRequirements.maxRange;
+                    foreach (WeaponStation w in ac.weaponStations)
+                    {
+                        WeaponInfo wi = w?.WeaponInfo;
+                        if (wi == null || w == st || w.Ammo <= 0 || !wi.missile || wi.effectiveness.antiAir < 0.5f) continue;
+                        if (wi.targetRequirements.maxRange > fr) { fr = wi.targetRequirements.maxRange; far = w; }
+                    }
+                    if (far != null)
+                    {
+                        Plugin.Decision(ac, $"AAM PICK: {target.unitName} at {td / 1000f:F1} km is beyond {st.WeaponInfo.weaponName} ({st.WeaponInfo.targetRequirements.maxRange / 1000f:F1} km) -> {far.WeaponInfo.weaponName} ({fr / 1000f:F1} km, {far.Ammo} left)");
+                        aamShortRange = st.WeaponInfo.targetRequirements.maxRange; aamShortName = st.WeaponInfo.weaponName;
+                        F.SetStockTarget(s, target, far);
+                        aamHeld = far; aamHeldTarget = target;
+                        st = far;
+                    }
+                }
+            }
+
             // don't fly the attack axis through a known envelope
             if (m == F.FlyingToTarget && target != null && F.allowTargetAssessment(s))
             {
@@ -2427,6 +2808,16 @@ namespace AIPilotTuning
         internal void OnLaunch(Missile m)
         {
             if (selfDefenceFiring) { OnSelfDefenceLaunch(m); return; }
+            {
+                WeaponInfo lw = m != null ? m.GetWeaponInfo() : null;
+                Unit lt = F.currentTarget(s);
+                if (StrikeSortie && strikeGround != null && lt is Aircraft && lw != null && lw.effectiveness.antiAir >= 0.3f)
+                {
+                    Plugin.Decision(ac, $"OPPORTUNISTIC AAM {lw.weaponName} at {lt.unitName} -> back to {strikeGround.unitName} (strike plan kept)");
+                    oppStart = Now - 3f; // window over: next tick restores the ground target
+                    return;
+                }
+            }
             lastMissile = m;
             lastLaunch = Now;
             giveUps = 0;

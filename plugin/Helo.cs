@@ -54,6 +54,37 @@ namespace AIPilotTuning
         private bool registered;
 
         internal const float EscortRadius = 1000f, EscortEngage = 10000f;
+        // user bug report: helicopters swarmed onto convoy escort and stayed up for the whole match, holding AI
+        // slots meant for fixed-wing aircraft. Escort only when the convoy is in danger (our side knows an enemy unit within
+        // 15 km of it, or an enemy aircraft within 30 km), and only one helicopter per convoy: when another helicopter of our
+        // side already escorts within 3 km of it, fly armed reconnaissance instead.
+        internal const float DangerGround = 15000f, DangerAir = 30000f, EscortShare = 5000f, EscortHold = 150f;
+        private static readonly List<HeloBrain> escorts = new List<HeloBrain>();
+        private float escortLog = -100f, lastDanger = -1000f;
+
+        private bool ConvoyDanger(Vector3 c, out string why)
+        {
+            why = null;
+            foreach (var kv in HQ.trackingDatabase)
+            {
+                if (!kv.Value.TryGetUnit(out Unit u) || u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == HQ) continue;
+                // 0.8.47: armed units only; in the Clear test a Helipad 7 km away counted as danger
+                if (u.weaponStations == null || u.weaponStations.Count == 0) continue;
+                if (!HQ.TryGetKnownPosition(u, out GlobalPosition g)) continue;
+                float d = Geo.FlatDist(g.ToLocalPosition(), c);
+                if (d < (u is Aircraft ? DangerAir : DangerGround)) { why = $"{u.unitName} known {d / 1000f:F1} km from it"; return true; }
+            }
+            return false;
+        }
+
+        private HeloBrain OtherEscort(Vector3 c)
+        {
+            escorts.RemoveAll(e => e == null || e.ac == null || e.ac.disabled);
+            foreach (HeloBrain e in escorts)
+                if (e != this && e.HQ == HQ && Now <= e.escortUntil + 2f && Geo.FlatDist(e.escortCentre.ToLocalPosition(), c) < EscortShare
+                    && (Now > escortUntil + 2f || escorts.IndexOf(e) < escorts.IndexOf(this))) return e;
+            return null;
+        }
 
         /// Escorting helicopters only take targets (as our side last saw them) within 10 km of the convoy.
         internal static float EscortWeight(Aircraft a, TrackingInfo ti)
@@ -102,7 +133,8 @@ namespace AIPilotTuning
             return routeDir;
         }
         private float KnownDist(Unit t) => t != null && HQ.TryGetKnownPosition(t, out GlobalPosition kp) ? Geo.FlatDist(kp.ToLocalPosition(), Me) : 0f;
-        private float lastFiredSeen, lockUntil, refreshAt = -100f;
+        private float lastFiredSeen, lockUntil, refreshAt = -100f, gunLog = -100f;
+        private int storesSeen = -1;
         internal readonly Dictionary<Unit, KeyValuePair<Vector3, float>> rwr = new Dictionary<Unit, KeyValuePair<Vector3, float>>();
         private Unit shooter;
         private float shooterUntil, fightUntil, fightLog = -100f, shootLog = -100f;
@@ -229,6 +261,15 @@ namespace AIPilotTuning
             if (H.Mode(s) != H.FlyingToTarget) return;
             float d = H.targetDist(s);
             if (d <= w.targetRequirements.minRange || d >= w.targetRequirements.maxRange) return;
+            // 0.8.47: both helo-test runs lost a Chicane here: target 145-149 deg off the nose at 210-250 km/h and 3-4 m
+            // above ground, the stock missile mode pivots to point at it and pitched the nose 56-72 deg down into the
+            // ground. Only stop-and-point when the target is within 60 deg or we are slow; otherwise turn onto it first.
+            float spd = ac.rb != null ? ac.rb.velocity.magnitude : 0f;
+            if (H.targetAngle(s) > 60f && spd > 20f)
+            {
+                if (Now - aimLog >= 10f) { aimLog = Now; Plugin.Decision(ac, $"UNMASKED with a view of {t.unitName} at {d / 1000f:F1} km, nose {H.targetAngle(s):F0} deg off at {spd * 3.6f:F0} km/h -> turn onto it first, no pivot near the ground"); }
+                return;
+            }
             H.SetStockMode(s, H.UsingMissiles);
             if (Now - aimLog < 10f) return;
             aimLog = Now;
@@ -419,7 +460,26 @@ namespace AIPilotTuning
             }
             int m = LogMode();
             bool convoy = node.armedRecon && Armed() && FindConvoy(out convoyC, out convoyH, out convoyN);
-            if (convoy) { escortCentre = convoyC.ToGlobalPosition(); escortUntil = Now + 3f; }
+            if (convoy)
+            {
+                HeloBrain other = OtherEscort(convoyC);
+                if (ConvoyDanger(convoyC, out string danger)) lastDanger = Now;
+                // 0.8.47: "escorting" is our claim (escortUntil live), not the stock mode: in the 0.8.46 test none of the
+                // three ever showed HMode.Escort, so none saw another escort and all three re-took the convoy every 30 s
+                bool claimed = Now <= escortUntil + 2f;
+                bool keep = claimed && other == null && Now - lastDanger < EscortHold;
+                if (other != null || (!claimed && danger == null) || (claimed && !keep))
+                {
+                    string why = other != null ? $"{other.ac.unitName} #{other.ac.persistentID} already escorts the convoy of {convoyN}"
+                               : claimed ? $"no known enemy near the convoy for {EscortHold:F0} s"
+                               : $"convoy of {convoyN} vehicles, no known enemy near it";
+                    if (claimed) { Plugin.Decision(ac, $"ESCORT released: {why} -> armed reconnaissance"); escortUntil = -100f; escorts.Remove(this); if (mode == HMode.Escort) SetMode(HMode.None, null); }
+                    else if (Now - escortLog > 30f) { escortLog = Now; Plugin.Decision(ac, $"ESCORT declined: {why} -> armed reconnaissance"); }
+                    convoy = false;
+                }
+                else if (!claimed) { Plugin.Decision(ac, $"ESCORT taken: {danger ?? "danger seen recently"}"); }
+            }
+            if (convoy) { escortCentre = convoyC.ToGlobalPosition(); escortUntil = Now + 3f; if (!escorts.Contains(this)) escorts.Add(this); }
             else if (Now > escortUntil && mode == HMode.Escort) SetMode(HMode.None, "ESCORT over: no friendly convoy left nearby");
             // escorting: drop a target that is (as far as we know) more than 10 km from the convoy
             Unit ct = H.currentTarget(s);
@@ -437,8 +497,22 @@ namespace AIPilotTuning
             WeaponInfo w = st != null ? st.WeaponInfo : null;
 
             // after a shot: drop back behind cover and slide sideways before the next unmask
+            // 0.8.48: lastFiredTime also moves on every chin-turret burst; in the 0.8.47 escort test each 30 mm burst at the
+            // Vehicle Depot was logged as "Fired AGM-48" and sent the Chicane back behind cover every 2-3 s, so the unmask
+            // never lasted long enough for the AGM-48 shot (none launched, ~235 shells). REMASK now needs a missile or
+            // rocket to have left the aircraft (non-gun ammo went down); a gun burst is only logged.
             float lf = H.lastFiredTime(s);
-            if (lf > lastFiredSeen + 0.01f)
+            int stores = 0;
+            foreach (WeaponStation ws in ac.weaponStations)
+                if (ws?.WeaponInfo != null && !ws.WeaponInfo.gun && !ws.Cargo) stores += ws.Ammo;
+            bool launched = storesSeen >= 0 && stores < storesSeen;
+            storesSeen = stores;
+            if (lf > lastFiredSeen + 0.01f && !launched)
+            {
+                lastFiredSeen = lf;
+                if (t != null && Now - gunLog >= 10f) { gunLog = Now; Plugin.Decision(ac, $"GUN burst at {t.unitName} ({H.targetDist(s) / 1000f:F1} km), {(w != null ? w.weaponName : "-")} still selected"); }
+            }
+            if (launched)
             {
                 lastFiredSeen = lf;
                 if (t != null && w != null && !w.laserGuided && Brain.SurfaceAttack(t, w))
@@ -514,17 +588,20 @@ namespace AIPilotTuning
                 if (legs.Count > 0)
                 {
                     legs.Clear(); reconSpent = true;
-                    Plugin.Decision(ac, $"RECON: searched {reconName} for {node.reconTime / 60f:F0} min, nothing found -> home to rearm and refuel");
+                    Plugin.Decision(ac, $"RECON done: nothing found in {node.reconTime:F0} s over {reconName}, returning to rearm and refuel");
                     return false;
                 }
                 if (!Brain.ReconGoal(ac, out Vector3 g, out reconName)) return false;
+                g = Geo.LandCentre(g, out bool movedC);
                 reconGoalG = g.ToGlobalPosition();
                 // run in, then a clover around the area so our sensors see all of it; helicopters search tighter and lower
                 float r = node.reconRadius * 0.6f;
                 Vector3 inb = Geo.Flat(g - Me).normalized;
                 if (inb.sqrMagnitude < 0.5f) inb = Geo.Flat(ac.transform.forward).normalized;
                 Vector3 side = Vector3.Cross(Vector3.up, inb);
-                foreach (Vector3 p in new[] { g - inb * r, g + side * r, g + inb * r, g - side * r, g }) legs.Add(p.ToGlobalPosition());
+                foreach (Vector3 p in new[] { g - inb * r, g + side * r, g + inb * r, g - side * r, g }) legs.Add(Geo.LandLeg(g, p).ToGlobalPosition());
+                int wet = 0; foreach (GlobalPosition lg in legs) if (!Geo.Land(lg.ToLocalPosition())) wet++;
+                Plugin.Decision(ac, $"RECON route: {legs.Count - wet} land points, {wet} over water{(movedC ? ", centre moved from the sea to the nearest land" : "")}");
                 leg = 0;
                 reconUntil = Now + node.reconTime;
                 eyeball = null;
@@ -777,7 +854,9 @@ namespace AIPilotTuning
                 if (ac == null) return;
                 HeloBrain b = HeloBrain.Get(__instance);
                 b.mode = HMode.None;
-                b.reconSpent = false;
+                // one recon sweep per sortie: the combat state is re-entered after every evade / target loss, which used to
+                // re-arm the sweep and kept helicopters up all match. Only a landed helicopter gets a new sweep.
+                if (ac.radarAlt < 10f) b.reconSpent = false;
                 if (b.rwrAircraft != null && b.rwrHandler != null) b.rwrAircraft.onRadarWarning -= b.rwrHandler;
                 if (Plugin.Active(ac))
                 {

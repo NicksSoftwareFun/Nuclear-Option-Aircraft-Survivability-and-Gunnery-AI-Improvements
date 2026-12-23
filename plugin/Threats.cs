@@ -38,6 +38,7 @@ namespace AIPilotTuning
             Intercepts.Clear();
             threatCache.Clear();
             pdCache.Clear();
+            siteCache.Clear();
             Analyzer = null;
         }
 
@@ -63,7 +64,7 @@ namespace AIPilotTuning
                 }
                 else
                 {
-                    range = SurfaceRange(u);
+                    range = SiteRange(u);
                     if (range < 500f) continue;
                 }
                 list.Add(new Threat
@@ -109,6 +110,30 @@ namespace AIPilotTuning
                 if (wi.gun) gun = true;
             }
             return gun;
+        }
+
+        /// 0.8.40: a SAM site's radar or fire-control vehicle (HLT Radar Truck, Truck2-FC) carries no long-range weapon of
+        /// its own, so it was rated by its own guns (5 km) while it guided 50 km StratoLance R9 shots. A unit with a radar
+        /// takes the reach of the anti-air launchers of its faction within SiteRadius of it.
+        internal const float SiteRadius = 3000f;
+        private static readonly Dictionary<Unit, KeyValuePair<float, float>> siteCache = new Dictionary<Unit, KeyValuePair<float, float>>();
+        internal static float SiteRange(Unit u)
+        {
+            float own = SurfaceRange(u);
+            if (u == null || !(u.radar is Radar) || u.NetworkHQ == null) return own;
+            float now = Time.timeSinceLevelLoad;
+            if (siteCache.TryGetValue(u, out var c) && now - c.Key < 5f && now >= c.Key) return Mathf.Max(own, c.Value);
+            float best = 0f;
+            Vector3 p = u.transform.position;
+            foreach (Unit o in UnitRegistry.allUnits)
+            {
+                if (o == null || o == u || o.disabled || o is Aircraft || o is Missile || o.NetworkHQ != u.NetworkHQ) continue;
+                if ((o.transform.position - p).sqrMagnitude > SiteRadius * SiteRadius) continue;
+                float r = SurfaceRange(o);
+                if (r > best) best = r;
+            }
+            siteCache[u] = new KeyValuePair<float, float>(now, best);
+            return Mathf.Max(own, best);
         }
 
         internal static float SurfaceRange(Unit u)
@@ -226,11 +251,14 @@ namespace AIPilotTuning
             return any;
         }
 
+        /// an air-to-air drone store (Q-4D (A2A): antiSurface 1 and antiAir 1 in game data) is not a ground store.
+        internal static bool AirToAirOnly(WeaponInfo wi) => wi.effectiveness.antiAir > 0f && wi.weaponName != null && wi.weaponName.Contains("(A2A)");
+
         internal static int MunitionsLeft(Aircraft ac)
         {
             int n = 0;
             foreach (WeaponStation ws in ac.weaponStations)
-                if (ws?.WeaponInfo != null && !ws.WeaponInfo.gun && !ws.WeaponInfo.jammer && ws.WeaponInfo.effectiveness.antiSurface > 0f && !Brain.IsScanner(ws.WeaponInfo)) n += ws.Ammo;
+                if (ws?.WeaponInfo != null && !ws.WeaponInfo.gun && !ws.WeaponInfo.jammer && ws.WeaponInfo.effectiveness.antiSurface > 0f && !Brain.IsScanner(ws.WeaponInfo) && !AirToAirOnly(ws.WeaponInfo)) n += ws.Ammo;
             return n;
         }
 
@@ -306,14 +334,19 @@ namespace AIPilotTuning
     // weapons) or that kill their radar (ARAD): those score up, a weapon the ship out-ranges scores well down.
     internal static class ShipTargeting
     {
+        private static readonly AccessTools.FieldRef<GroundVehicle, bool> gvMobile = AccessTools.FieldRefAccess<GroundVehicle, bool>("mobile");
+
         internal static float Weight(WeaponInfo wi, Unit u)
         {
             if (wi == null || wi.gun || wi.jammer) return 1f;
-            // anti-ship missiles (AGM-99: sea-skimmer, 100 km, target below 50 m): ships, buildings and static air defence
-            // emplacements only, not vehicles. 0.8.29: a Medusa fired its AGM-99s at a Boltstrike.
+            // anti-ship missiles (AGM-99: sea-skimmer, 100 km, target below 50 m): ships only. 0.8.29: a Medusa fired
+            // its AGM-99s at a Boltstrike.
             bool antiShip = wi.missile && wi.targetRequirements.maxAltitude > 0f && wi.targetRequirements.maxAltitude <= 60f
                             && wi.targetRequirements.maxRange >= 50000f && wi.effectiveness.antiRadar < 0.5f;
+            // AGM-99s are for ships, buildings and static air defences (emplacements that cannot
+            // drive off, so a long flight time still finds them); not for mobile vehicles like the Boltstrike.
             if (u is Building) return 1f;
+            if (u is GroundVehicle gv && !gvMobile(gv) && u.definition != null && u.definition.roleIdentity.antiAir >= 0.3f) return 1f;
             if (!(u is Ship)) return antiShip ? 0.02f : 1f;
             float shipReach = Memory.SurfaceRange(u);
             if (shipReach <= 0f) return 1f;

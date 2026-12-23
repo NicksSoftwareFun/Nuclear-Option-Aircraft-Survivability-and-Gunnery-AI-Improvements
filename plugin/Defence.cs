@@ -135,6 +135,26 @@ namespace AIPilotTuning
             catch (Exception e) { Plugin.Warn("radar evasion", e); return true; }
         }
 
+        // Game data (0.8.39/0.8.40, 88 warned Scythe/Scimitar shots over 20 km): a single 2.5 s burst at ~2.4 s to impact let
+        // 60% hit; ECM already running 5+ s before closest approach let ~16% hit. Against an active radar missile (its own
+        // seeker has the lock), once we are close to the beam, start ECM earlier and keep it on through the notch:
+        // skill 1+ at <= 7 s to impact within 22 deg of the beam, skill 0.5-1 at <= 4 s. Below 0.5 this path never runs
+        // (stock evasion), so low skill keeps the late burst. Semi-active missiles (R9) are not touched. ECM stays defensive:
+        // only while a missile is inbound and we are beaming it.
+        private static bool EcmHold(Aircraft ac, Brain b, Missile m, List<Missile> alerts, Vector3 beam, Vector3 vel, float impact, float charge)
+        {
+            if (m.GetSeekerType() != "ARH" || m.seekerMode != Missile.SeekerMode.activeLock || ac.skill < 0.5f) { b.ecmHold = null; return false; }
+            bool second = false;
+            for (int i = 1; i < alerts.Count; i++) if (alerts[i] != null && alerts[i] != m) { second = true; break; }
+            if (second && charge < 0.15f) { b.ecmHold = null; return false; } // keep a reserve for the next one
+            if (b.ecmHold == m) return true; // started: hold through the notch while this missile is still the threat
+            float start = ac.skill >= 1f ? 7f : 4f;
+            if (impact > start || Vector3.Angle(beam, vel) > 22f) return false;
+            b.ecmHold = m;
+            Plugin.Decision(ac, $"ECM HOLD {m.GetWeaponInfo().weaponName} {impact:F1} s (beam {Vector3.Angle(beam, vel):F0} deg off, ECM charge {charge * 100f:F0}%)");
+            return true;
+        }
+
         private static void Run(AIPilotCombatModes s, Aircraft ac, Brain b, ref GlobalPosition evadeDestination)
         {
             Node node = b.node;
@@ -178,6 +198,7 @@ namespace AIPilotTuning
                 float sig = Defence.Signal(rp, dist, radial, ac, 0f);
                 float sigEcm = Defence.Signal(rp, dist, radial, ac, cm.jammer != null ? cm.jammer.GetMaxJammingIntensity() : 0f);
                 if (sigEcm < rp.minSignal && impact < 15f) { wantEcm = true; breaking = true; why = $"radial {radial:F0} m/s, signal {sig:F1} -> {sigEcm:F1} under {rp.minSignal:F1}: lock breaks"; }
+                else if (EcmHold(ac, b, m, alerts, beam, vel, impact, charge)) { wantEcm = true; why = "held through the notch"; }
                 else if (impact < 2.5f) { wantEcm = true; why = "last-ditch burst"; }
             }
             else if (cm.ecm >= 0 && charge > 0.02f && impact < 8f && Vector3.Angle(beam, vel) < 20f)

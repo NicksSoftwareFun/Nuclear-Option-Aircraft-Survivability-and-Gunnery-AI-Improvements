@@ -15,12 +15,15 @@ namespace AIPilotTuning
     {
         public const string Guid = "nick.nuclearoption.aipilottuning";
         public const string Name = "Aircraft Survivability and Gunnery AI Improvements";
-        public const string Version = "0.8.33";
+        public const string Version = "0.8.48";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<bool> LogDecisions;
         internal static ConfigEntry<bool> LogStock;
+        // 0.8.36 push-shoot-leave ("push inside for a shot, ecm, and then leave")
+        internal static ConfigEntry<float> PushBudget0, PushBudget1, PushBudget2, PushShortFactor, PushCooldown, PushMinEcmCharge, ShootFirstSeconds, ShootFirstMissileKm;
+        internal static ConfigEntry<bool> PreLaunchEcmPulse;
 
         private static string logFile;
 
@@ -32,6 +35,15 @@ namespace AIPilotTuning
                 "Aircraft whose mission name contains \"vanilla\" always fly the stock AI.");
             LogDecisions = Config.Bind("General", "LogDecisions", true, "Write AI decisions to BepInEx\\AIPilotTuning.log.");
             LogStock = Config.Bind("General", "LogStockAircraft", true, "Also log what stock-AI aircraft do (missile warnings, evasion, countermeasures, mode changes).");
+            PushBudget0 = Config.Bind("Push", "BudgetSkill0", 15f, "Seconds inside a SAM ring (that can see us) allowed to reach a shot, at skill 0.");
+            PushBudget1 = Config.Bind("Push", "BudgetSkill1", 25f, "Same at skill 1.");
+            PushBudget2 = Config.Bind("Push", "BudgetSkill2", 35f, "Same at skill 2 (and above).");
+            PushShortFactor = Config.Bind("Push", "ShortRangeFactor", 0.5f, "Budget multiplier against short-range SAMs (15 km or less).");
+            PushCooldown = Config.Bind("Push", "CooldownSeconds", 120f, "At most one committed run per SAM in this many seconds.");
+            PushMinEcmCharge = Config.Bind("Push", "MinEcmCharge", 0.4f, "No committed run against a radar SAM below this ECM charge (0-1): the notch needs it.");
+            ShootFirstSeconds = Config.Bind("Push", "ShootFirstSeconds", 5f, "Missile launched at us during a push: still take the shot if it is this close...");
+            ShootFirstMissileKm = Config.Bind("Push", "ShootFirstMissileKm", 6f, "...and the incoming missile is farther than this.");
+            PreLaunchEcmPulse = Config.Bind("Push", "PreLaunchEcmPulse", false, "Old pulse ECM against a radar tracking us before any launch. Off: ECM is defensive only, used while notching an inbound missile.");
             Window.Bind(Config);
             logFile = Path.Combine(Paths.BepInExRootPath, "AIPilotTuning.log");
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
