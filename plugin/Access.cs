@@ -115,6 +115,15 @@ namespace AIPilotTuning
 
         internal static bool Los(Vector3 a, Vector3 b) => !Physics.Linecast(a, b, PhysicsLayers.StaticsMask);
 
+        /// A terrain collider: Unity terrain, a collider named "terrain...", or a map tile named like "x2y2" (Inverno
+        /// tiles; 0.9.4 test: the structure check took the tile for a structure over every landing point).
+        internal static bool IsTerrain(Collider c)
+        {
+            if (c == null) return false;
+            if (c.GetType().Name == "TerrainCollider" || c.name.IndexOf("terrain", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return System.Text.RegularExpressions.Regex.IsMatch(c.name, @"(^|_)x-?\d+y-?\d+");
+        }
+
         /// Ground height under a point (local coordinates), from the terrain colliders.
         internal static float Ground(Vector3 p)
         {

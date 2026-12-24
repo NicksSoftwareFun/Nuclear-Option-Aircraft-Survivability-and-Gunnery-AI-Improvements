@@ -15,7 +15,7 @@ namespace AIPilotTuning
     {
         public const string Guid = "nick.nuclearoption.aipilottuning";
         public const string Name = "Aircraft Survivability and Gunnery AI Improvements";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -65,7 +65,7 @@ namespace AIPilotTuning
             new Harmony(Guid).UnpatchSelf();
         }
 
-        private void Update() { Window.Update(); Gunner.Update(); Timing.Update(); }
+        private void Update() { Window.Update(); Gunner.Update(); Timing.Update(); Gear.Update(); }
 
         private void OnGUI() => Window.Draw();
 

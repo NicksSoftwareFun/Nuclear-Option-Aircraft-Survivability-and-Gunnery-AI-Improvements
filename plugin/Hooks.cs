@@ -148,7 +148,7 @@ namespace AIPilotTuning
             Aircraft ac = F.aircraft(__instance);
             if (ac == null) return;
             Brain b = Brain.Get(__instance);
-            if (b != null) { b.mode = TMode.None; b.inCombat = false; }
+            if (b != null) { b.mode = TMode.None; b.inCombat = false; b.BankCap = 180f; }
             Plugin.Decision(ac, "Leaving combat (landing, transport or parked)");
         }
     }

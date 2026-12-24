@@ -121,6 +121,28 @@ namespace AIPilotTuning
             return st.capOk;
         }
 
+        private static readonly Dictionary<FactionHQ, Dictionary<PersistentID, int>> aradCache = new Dictionary<FactionHQ, Dictionary<PersistentID, int>>();
+        private static readonly Dictionary<FactionHQ, float> aradAt = new Dictionary<FactionHQ, float>();
+        /// Our side's anti-radiation missiles in flight (radar-homing: minRadar > 0) aimed at this unit
+        private static int AradsAt(FactionHQ hq, Unit u)
+        {
+            float now = Time.timeSinceLevelLoad;
+            if (!aradCache.TryGetValue(hq, out var map) || !aradAt.TryGetValue(hq, out float t) || now - t > 1f || now < t)
+            {
+                map = new Dictionary<PersistentID, int>();
+                foreach (Unit x in UnitRegistry.allUnits)
+                {
+                    if (!(x is Missile m) || m.disabled || m.NetworkHQ != hq) continue;
+                    WeaponInfo wi = m.GetWeaponInfo();
+                    if (wi == null || wi.targetRequirements.minRadar <= 0f) continue;
+                    PersistentID id = m.targetID;
+                    map.TryGetValue(id, out int c); map[id] = c + 1;
+                }
+                aradCache[hq] = map; aradAt[hq] = now;
+            }
+            return map.TryGetValue(u.persistentID, out int n) ? n : 0;
+        }
+
         private static float Score(Aircraft ac, Unit u, Vector3 upos, out string why)
         {
             Vector3 me = ac.transform.position;
@@ -143,6 +165,9 @@ namespace AIPilotTuning
                 if (a is Aircraft f && f != ac && !f.disabled && f.NetworkHQ == ac.NetworkHQ && Vector3.Distance(f.transform.position, upos) < Mathf.Max(rmax, 15000f))
                     friends++;
             if (friends > 0) { s += 4f * Mathf.Min(friends, 3); if (why == "in pod range") why = $"can see {friends} friendly aircraft"; }
+            // a radar with our anti-radiation missiles on the way to it comes first, strongly
+            int arads = AradsAt(ac.NetworkHQ, u);
+            if (arads > 0) { s = (s + 40f) * 4f; why = $"{arads} of our anti-radiation missile{(arads > 1 ? "s" : "")} on the way to it"; }
             if (Tolerance(u) > 0.55f) s *= 1.2f;
             // warships (Shard, Argus) killed 31 of 84 aircraft in the 0.8.20 match; their radar
             // guides every RAM-45 they fire. Medusas take that workload: a ship radar with friends in its reach comes first.

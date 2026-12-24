@@ -21,11 +21,13 @@ namespace AIPilotTuning
             float now = Time.timeSinceLevelLoad;
             Vector3 v = ac.rb.linearVelocity;
             float sp = v.magnitude;
-            if (now >= s.nextCast && sp > 30f)
+            // Inverno run (0.9.3): one Tarantula hit a bridge slowing on its approach (28 km/h, the check ran only above
+            // 30 m/s); another saw it 172 m ahead at 47 m/s, too late to climb 85 m. Cast from 5 m/s, 7 s ahead (120 m min).
+            if (now >= s.nextCast && sp > 5f)
             {
                 s.nextCast = now + 0.2f;
                 Vector3 me = ac.transform.position;
-                float len = sp * 4f;
+                float len = Mathf.Max(sp * 7f, 120f);
                 RaycastHit[] hits = Physics.SphereCastAll(me, 12f, v / sp, len, PhysicsLayers.DefaultMask | PhysicsLayers.StaticsMask | PhysicsLayers.ShipsMask, QueryTriggerInteraction.Ignore);
                 float top = float.MinValue; string name = null; float dist = 0f;
                 foreach (RaycastHit h in hits)
@@ -34,9 +36,13 @@ namespace AIPilotTuning
                     Rigidbody rb = h.collider.attachedRigidbody;
                     if (rb != null && (rb == ac.rb || rb.GetComponentInParent<Missile>() != null)) continue;
                     if (h.collider.GetComponentInParent<Aircraft>() == ac) continue;
+                    // 0.9.4 test: at hover speeds the cast starts inside our own gunner turret (a separate object): skip
+                    // anything within our own radius, and anything we carry or just unloaded
+                    if (h.distance < ac.maxRadius + 2f || h.collider.transform.root == ac.transform.root) continue;
+                    if (h.collider.GetComponentInParent<GroundVehicle>() is GroundVehicle hv && hv.NetworkHQ == ac.NetworkHQ) continue;
                     // terrain is the autopilot's own job (terrain following); this check is for structures. Over hills it
                     // kept climbing the Air Assault Ibis off its approach (pinnacle demo: "stuck doing obstacle avoidance")
-                    if (h.collider.name.IndexOf("terrain", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (Geo.IsTerrain(h.collider)) continue;
                     // open ground below us (a landing or a descent): not an obstacle
                     if (Vector3.Dot(h.normal, Vector3.up) > 0.8f && h.point.y < me.y - 10f) continue;
                     // top of the obstacle at the hit: cast down from above it

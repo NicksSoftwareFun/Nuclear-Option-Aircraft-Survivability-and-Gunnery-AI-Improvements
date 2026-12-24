@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// 0.8.57: the plugin owns the whole low laydown run of a parachute-retarded nuclear bomb.
+    /// 0.8.57 (51 / 18:03): the plugin owns the whole low laydown run of a parachute-retarded nuclear bomb.
     /// Stock AIPilotCombatModes flips FlyToTarget <-> Bombing every second for it: Bombing is entered only when
     /// targetDist < radarAlt x 2 + 5000 (5.4 km at 180 m), and UseBombs breaks the run off when the fall time to the
     /// airburst height is under 8 s with under 10 s to the target (always true for a laydown under 300 m).

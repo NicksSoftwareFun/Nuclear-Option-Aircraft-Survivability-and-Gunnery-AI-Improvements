@@ -193,6 +193,7 @@ namespace AIPilotTuning
             return foe != null;
         }
 
+        private int airStays; private float airStayAt = -1000f;
         private void GiveUp(string why, bool everything = false)
         {
             var dropped = new List<string>();
@@ -220,6 +221,13 @@ namespace AIPilotTuning
                 Resume($"{why}; missiles and bombs gone, {gw.weaponName} still loaded -> GUN RUNS on targets away from dedicated air defence");
                 return;
             }
+            // under joker the job is "finish this one and go home"; a give-up means
+            // it can't be finished, so go home instead of re-planning round the same covered targets until bingo
+            if (fuelJoker && !airGiveUp)
+            {
+                GoHome($"{why}; fuel joker ({Fuel.Level(ac) * 100f:F0}%) and this job can't be finished -> home");
+                return;
+            }
             if (giveUps > 2 || Memory.MunitionsLeft(ac) <= 0)
             {
                 // balance: never fly home with full racks just because the targets in view are covered. Search
@@ -237,8 +245,13 @@ namespace AIPilotTuning
                 // Scythe with both enemy fighters still airborne (BVR Revoker R9 run 1). Fighters with AAMs left and an enemy
                 // aircraft known within 80 km stay in the fight under the stock air-to-air logic. Vagrant and Compass
                 // (antiAir 0.62) go home; Alkyon (0.7) has air-to-air loadouts and goes hunting -> gate at 0.68.
-                if (Memory.MunitionsLeft(ac) <= 0 && ac.definition != null && ac.definition.roleIdentity.antiAir >= 0.68f && AamLeft() > 0 && EnemyAircraftWithin(80000f, out Unit foe))
+                // Cold Front (Dec 24): Hammerhead #1728 went "stay in the air fight" -> chase a Chicane into an IR SAM
+                // emplacement's reach -> egress -> re-plan 13 times. Three of these in 5 minutes without a release: go home.
+                if (Now - airStayAt > 300f) airStays = 0;
+                bool airLoop = airStays >= 3;
+                if (Memory.MunitionsLeft(ac) <= 0 && ac.definition != null && ac.definition.roleIdentity.antiAir >= 0.68f && AamLeft() > 0 && EnemyAircraftWithin(80000f, out Unit foe) && !airLoop)
                 {
+                    airStays++; airStayAt = Now;
                     giveUps = 0;
                     SetMode(TMode.None, null);
                     Plugin.Decision(ac, $"{why}; no ground target, but {AamLeft()} air-to-air missiles left and {foe.unitName} known at {Vector3.Distance(foe.transform.position, Me) / 1000f:F1} km -> stay in the air fight");
@@ -635,6 +648,15 @@ namespace AIPilotTuning
             if (Now - last.Value < 8f && Now >= last.Value) return;
             int n = last.Key + 1;
             nuisance[k] = new KeyValuePair<int, float>(n, Now);
+            // loop scan (Dec 24): Compass #1500 and Crickets #1558/#1206 hunted the Boltstrike in a plan / R9 launch / egress
+            // cycle, 5 egresses, no release. Hunting a radar SAM follows the SAM FIRST rule (ARM, jammer pods or a big
+            // salvo), and a site we dropped for 3 min stays dropped.
+            bool samSite = ThreatRange(k) > 8000f;
+            if (node.nuisanceAfter > 0 && n == node.nuisanceAfter && ((samSite && !SeadShooter(0)) || (skipUntil.TryGetValue(k, out float su) && Now < su)))
+            {
+                Plugin.Decision(ac, $"HUNT declined: {k.unitName} has harassed us {n} times, but {(samSite && !SeadShooter(0) ? "we carry no anti-radiation missiles, jammer pods or big salvo for a radar SAM" : "it is dropped for now")} -> keep clear");
+                return;
+            }
             if (node.nuisanceAfter > 0 && n == node.nuisanceAfter && Memory.MunitionsLeft(ac) > 0)
             {
                 huntSite = k;
@@ -665,6 +687,7 @@ namespace AIPilotTuning
                 F.ToLanding(s);
                 return true;
             }
+            if (FuelTick()) return true;
             if (StuckCheck()) return true;
             if (huntSite != null && huntSite.disabled) { Plugin.Decision(ac, $"{huntSite.unitName} destroyed, hunt over"); huntSite = null; }
             PickCoveringSam();
@@ -755,7 +778,7 @@ namespace AIPilotTuning
         /// autopilot's own limit (Lerp(45,180) over 50-300 m of radar altitude + 3 s of sink) allows ~150 deg there.
         /// Now: in every plugin mode, while radar altitude + 6 s of sink is below 1200 m, 60 deg (45 sinking > 3 m/s).
         internal float BankCap = 180f;
-        internal float CurrentBankCap() => BankCap;
+        internal float CurrentBankCap() => mode == TMode.None ? 180f : BankCap;   // issue #2: the low-level cap outlived the plugin mode, stock FinalTurn could not bank and circled
         // diagnostics: what the AutoAim prefix last saw (Hooks.AutopilotPlane_AutoAim)
         internal float aimCallAt = -100f, aimBankIn, aimBankOut;
         private int bankDiag;
@@ -1766,7 +1789,7 @@ namespace AIPilotTuning
         private void CheckEgress()
         {
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(Now - modeSince < Tune.FuelEgressDashS.Value, "egress");
             F.aimEffort(s) = 0.8f;
             F.followTerrain(s) = true;
             F.aimVelocity(s) = true;
@@ -2103,7 +2126,7 @@ namespace AIPilotTuning
             }
             if (ScoutReplan()) return;
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(repD < Tune.FuelDashKm.Value * 1000f, "reposition");
             F.aimEffort(s) = 0.5f;
             F.followTerrain(s) = true;
             F.aimVelocity(s) = true;
@@ -2431,6 +2454,7 @@ namespace AIPilotTuning
         // ------------------------------------------------------------------ seek a hunted site down its radar bearing
         private void StartSeek(Unit site)
         {
+            if (FuelJoker) return;
             if (!rwr.TryGetValue(site, out var b) && !(site.radar != null && rwr.TryGetValue(site.radar.GetAttachedUnit(), out b)))
             {
                 Plugin.Decision(ac, $"No track and no radar bearing on {site.unitName}: can't hunt it until our side finds it");
@@ -2446,7 +2470,7 @@ namespace AIPilotTuning
         private void CheckSeek()
         {
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(false, "seek");
             F.followTerrain(s) = true;
             F.aimVelocity(s) = true;
             F.targetHeight(s) = MinAlt;
@@ -2601,6 +2625,7 @@ namespace AIPilotTuning
         private bool TryStartRecon()
         {
             if (Nuke.Sortie(ac)) return false;
+            if (FuelJoker) return false;
             if (!node.armedRecon || Memory.MunitionsLeft(ac) <= 0 || !HasStrikeMunitions()) return false;
             // balance: never start a search from inside known air defence (typical right after take-off from a
             // contested base): get out first, the search starts once we are clear
@@ -2643,7 +2668,7 @@ namespace AIPilotTuning
         private void CheckRecon()
         {
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(false, "armed recon");
             F.aimVelocity(s) = true;
             F.allowTargetAssessment(s) = true;
             Unit t = F.currentTarget(s);

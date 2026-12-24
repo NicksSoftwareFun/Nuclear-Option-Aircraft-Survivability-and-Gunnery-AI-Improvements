@@ -53,14 +53,33 @@ namespace AIPilotTuning
                 if (Clear(hq, me, d0, dist, ignore, probes, clearance)) return d0;
                 return prefer;
             }
+            // Ibis #1208's troop route flipped 8 times between 40 and 120 deg off the line, left
+            // and right, as threats appeared. Stay on the side we already turned to: try that side's offsets first, and
+            // the other side only when this side has nothing clear. Past 90 deg there is no progress: take the least
+            // exposed heading within 90 deg instead of turning away from the goal.
             float baseA = Mathf.Atan2(d0.x, d0.z);
+            float side = prefer.sqrMagnitude > 0.5f ? Mathf.Sign(Vector3.Cross(d0, prefer).y) : 0f;
+            if (side == 0f) side = 1f;
+            foreach (int pass in new[] { 0, 1 })
+                foreach (float off in Offsets)
+                {
+                    if (Mathf.Abs(off) > 90f) continue;
+                    if (off != 0f && (pass == 0) != (Mathf.Sign(off) == side)) continue;
+                    float a = baseA + off * Mathf.Deg2Rad;
+                    Vector3 d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                    if (Clear(hq, me, d, dist, ignore, probes, clearance)) return d;
+                }
+            Vector3 bestD = d0; int bestE = int.MaxValue;
             foreach (float off in Offsets)
             {
+                if (Mathf.Abs(off) > 90f) continue;
                 float a = baseA + off * Mathf.Deg2Rad;
                 Vector3 d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                if (Clear(hq, me, d, dist, ignore, probes, clearance)) return d;
+                int e = 0;
+                foreach (float r in probes) { if (r > dist + 300f) break; e += Exposure(hq, me + d * r, clearance); }
+                if (e < bestE || (e == bestE && Mathf.Sign(off) == side)) { bestE = e; bestD = d; }
             }
-            return d0;
+            return bestD;
         }
 
         private static bool Clear(FactionHQ hq, Vector3 me, Vector3 d, float dist, Unit ignore, float[] probes, float clearance)

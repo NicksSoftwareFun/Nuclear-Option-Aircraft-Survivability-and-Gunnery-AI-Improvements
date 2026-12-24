@@ -6,20 +6,44 @@ namespace AIPilotTuning
     /// (config file, or the quick start's "set Section.Key value") takes effect at once.
     internal static class Tune
     {
+        internal static ConfigEntry<bool> FuelOn;
+        internal static ConfigEntry<float> FuelTransitThrottle, FuelDryCap, FuelDashKm, FuelEgressDashS, FuelJoker, FuelReserve, FuelRouteFactor;
         internal static ConfigEntry<bool> BombSupportOn, NukeOn, BaseDefenceOn, HeloRtbOn, WaterOn, SeaNoTargetGuard, LayerOn, SamFirstOn, SamFirstSeadOnly, ExpendableOn, IrDiscipline, EcmHoldOn;
         internal static ConfigEntry<string> WaterLightTypes, PinnaclePoint;
-        internal static ConfigEntry<bool> LandVehicles, PinnacleTest;
-        internal static ConfigEntry<float> PinnacleMinSlope, PinnacleMaxSlope;
+        internal static ConfigEntry<bool> LandVehicles, PinnacleTest, RampReverse;
+        internal static ConfigEntry<float> PinnacleMinSlope, PinnacleMaxSlope, HeavyCargoT, HeavyBrakeDecel, HeavyBrakeAgl, HeavyHoverKt, HeavyExtraAgl, HeavyCommitM;
+        internal static ConfigEntry<bool> ApproachTrace, AFV6Datalink, PitchSmoothing, PitchTrace;
+        internal static ConfigEntry<int> AirdropAfterFails;
         internal static ConfigEntry<float> LandMinEnemyKm, LandMaskMargin, DropAltitude, BombInfraBonus, NukeSkillBonus, NukeInterceptPenalty, NukeValueFactor, NukeFriendlyMargin, NukeEscapeFactor, BaseDefencePriority, BaseDepartHeight, HeloMaxWaterCrossKm, WaterCostPerKm, WaterFastJetFactor, LayerRingPenalty, SamFirstMinMissiles, EscortShareKm, EscortHoldS, EscortDangerGroundKm,
             EscortDangerAirKm, IrRearKmHigh, IrSnapKmHigh, IrRearKmMid, IrSnapKmMid, IrRearAspect, BankCapLow, BankCapSinking, EcmReserve;
 
         internal static void Bind(ConfigFile c)
         {
+            FuelOn = c.Bind("Fuel", "Enabled", true, "Cruise power in the plugin's transit modes (reposition, egress after the break, armed recon, seek) unless a missile is inbound, a known air defence can see us or a fighter is in reach; joker and bingo fuel checks.");
+            FuelTransitThrottle = c.Bind("Fuel", "TransitThrottle", 0f, "Throttle for transit legs (0 = the aircraft's own cruise throttle, as stock uses on the way home).");
+            FuelDryCap = c.Bind("Fuel", "DryCap", 0.88f, "Aircraft with afterburners: transit throttle at most this (the afterburner starts above 0.9).");
+            FuelDashKm = c.Bind("Fuel", "DashKm", 8f, "Full power for the last this many km to a release point, so the pop-up starts fast.");
+            FuelEgressDashS = c.Bind("Fuel", "EgressDashSeconds", 15f, "Full power for this long at the start of an egress, then cruise power once nothing can reach us.");
+            FuelJoker = c.Bind("Fuel", "JokerFraction", 0.35f, "Below this fuel fraction: no new armed recon, seeks or air hunts, no landing aborts back into a fight.");
+            FuelReserve = c.Bind("Fuel", "Reserve", 0.3f, "Bingo: fuel left at cruise must cover the time home x (1 + this) + 2 min, or the aircraft goes home now.");
+            FuelRouteFactor = c.Bind("Fuel", "RouteFactor", 1.3f, "Bingo: straight-line distance home x this, for routing around air defence.");
             BombSupportOn = c.Bind("Bomb", "SupportEnabled", true, "Bomb runs by aircraft that also carry air-to-ground missiles: a sized missile salvo at missile air defence covering the run-in (from outside its reach), timed shots at gun air defence near the aim point.");
             PinnaclePoint = c.Bind("Logistics", "PinnaclePoint", "", "Test only: Air Assault picks only landing points within 400 m of this map point, \"x,z\" (empty: off).");
             PinnacleMinSlope = c.Bind("Logistics", "PinnacleMinSlope", 10f, "Test only, with PinnacleTest: smallest slope (deg) a landing point may have.");
             PinnacleMaxSlope = c.Bind("Logistics", "PinnacleMaxSlope", 20f, "Test only, with PinnacleTest: largest slope (deg) a landing point may have (25 is the hard limit).");
+            HeavyCargoT = c.Bind("Logistics", "HeavyCargoT", 12f, "Tilt-wing Air Assault: a vehicle aboard this heavy (t) or more flies the heavy approach (gentler braking, higher until the hover).");
+            HeavyBrakeDecel = c.Bind("Logistics", "HeavyBrakeDecel", 2f, "Tilt-wing heavy approach: braking rate on the approach (m/s^2). The normal approach brakes at 4.");
+            HeavyBrakeAgl = c.Bind("Logistics", "HeavyBrakeAgl", 15f, "Tilt-wing heavy approach: height above ground held while braking, until the hover (m). The normal approach comes down to 6.");
+            HeavyHoverKt = c.Bind("Logistics", "HeavyHoverKt", 25f, "Tilt-wing heavy approach: speed (kt) at which the hover onto the point takes over. The normal approach hands over at 43.");
+            HeavyExtraAgl = c.Bind("Logistics", "HeavyExtraAgl", 15f, "Tilt-wing heavy approach: extra height (m) added to the low transit and run-in (30 and 20 m normally); the heavy load sags toward the ground.");
+            HeavyCommitM = c.Bind("Logistics", "HeavyCommitM", 900f, "Tilt-wing heavy approach: distance before the landing point where braking starts (m). The normal approach commits at 1950.");
+            AFV6Datalink = c.Bind("Ground", "AFV6Datalink", true, "AFV6 AT: its AGM-48 launcher takes targets from the data link (anything the side knows inside its firing cone and range), no line of sight needed.");
+            AirdropAfterFails = c.Bind("Logistics", "AirdropAfterFails", 2, "Air Assault: after this many failed landing attempts the next landing point is flown as an airdrop pass (0 = always airdrop, for testing).");
+            PitchSmoothing = c.Bind("Logistics", "PitchSmoothing", true, "Tilt-wing and helicopter AI: smooth out the stock autopilot's pitch oscillation (terrain-warning push applied once, warning fades instead of snapping off, tilt-wing waypoint smoothed, hold height changes smoothly).");
+            PitchTrace = c.Bind("Logistics", "PitchTrace", false, "Test only: log each tilt-wing / helicopter aircraft's pitch swings once a minute (stock aircraft too).");
+            ApproachTrace = c.Bind("Logistics", "ApproachTrace", false, "Test only: log height, speed and climb once a second on Air Assault approaches.");
             PinnacleTest = c.Bind("Logistics", "PinnacleTest", false, "Test only: Air Assault picks only landing points on 10-20 degree slopes (pinnacle landings).");
+            RampReverse = c.Bind("Logistics", "RampDriveOff", true, "Vehicles unloaded down a helicopter ramp drive straight off it, then turn left or right out of the ramp line and hold there until the helicopter leaves (on a pinnacle landing this replaces the helicopter sliding downhill after each one).");
             LandVehicles = c.Bind("Logistics", "LandVehicles", true, "Helicopters land combat vehicles at a terrain-masked landing zone near the fight instead of airdropping them.");
             LandMinEnemyKm = c.Bind("Logistics", "LandMinEnemyKm", 2.5f, "Minimum distance from the landing zone to the nearest known enemy (x1.5 below skill 0.75).");
             LandMaskMargin = c.Bind("Logistics", "LandMaskMargin", 30f, "Height above the landing zone (and 40 m + this over the last km of the approach) that must stay hidden from known enemies.");

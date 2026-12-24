@@ -22,7 +22,7 @@ namespace AIPilotTuning
 
         internal static void Bind(ConfigFile cfg)
         {
-            Show = cfg.Bind("Window", "ShowLogWindow", false, "Show the AI log window for the aircraft you are spectating.");
+            Show = cfg.Bind("Window", "ShowLogWindow", true, "Show the AI log window for the aircraft you are spectating.");
             Key = cfg.Bind("Window", "ToggleKey", new KeyboardShortcut(KeyCode.F8), "Key that shows or hides the AI log window.");
             Lines = cfg.Bind("Window", "Lines", 40, "Decision lines kept per aircraft.");
         }
@@ -122,7 +122,7 @@ namespace AIPilotTuning
             }
             else if (p?.currentState != null) parts.Add(p.currentState.GetType().Name.Replace("AIPilot", "").Replace("State", ""));
             PowerSupply ps = a.GetPowerSupply();
-            parts.Add($"{a.speed * 3.6f:F0} km/h, {a.radarAlt:F0} m AGL, power {(ps != null ? ps.GetCharge() * 100f : 0f):F0}%{(a.countermeasureTrigger ? ", COUNTERMEASURES" : "")}");
+            parts.Add($"{a.speed * 3.6f:F0} km/h, {a.radarAlt:F0} m AGL, power {(ps != null ? ps.GetCharge() * 100f : 0f):F0}%{(Fuel.Level(a) >= 0f ? $", fuel {Fuel.Level(a) * 100f:F0}%" : "")}{(a.countermeasureTrigger ? ", COUNTERMEASURES" : "")}");
             return string.Join("\n", parts);
         }
     }

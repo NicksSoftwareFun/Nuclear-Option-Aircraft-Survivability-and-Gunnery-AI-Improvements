@@ -22,7 +22,13 @@ namespace AIPilotTuning
     internal class Landing
     {
         private static readonly ConditionalWeakTable<AIHeloTransportState, Landing> table = new ConditionalWeakTable<AIHeloTransportState, Landing>();
-        internal static Landing Get(AIHeloTransportState s) => table.GetValue(s, k => new Landing(k));
+        internal static Landing Get(AIHeloTransportState s)
+        {
+            Aircraft a = H.aircraft(s);
+            if (a != null && !AIHeloTransportState_DeployCargo_Guard.spawn.ContainsKey(a)) AIHeloTransportState_DeployCargo_Guard.spawn[a] = a.transform.position;
+            return table.GetValue(s, k => new Landing(k));
+        }
+        internal bool OnOwnPoint => hasLz && phase >= Phase.Hover && Geo.FlatDist(lz, Me) < 300f;
         /// aircraft under Air Assault control from the commit point on (read by the Hover patches every physics step)
         internal static readonly Dictionary<Aircraft, Landing> Flying = new Dictionary<Aircraft, Landing>();
         /// aircraft leaving the landing point under Air Assault control (FixedUpdateState postfix lifts them off)
@@ -108,6 +114,9 @@ namespace AIPilotTuning
         internal float slope, aBrake;
         private float runIn, vRunIn;
         private const float RunInAgl = 20f, TransitAgl = 30f;
+        private float heavyT, traceAt;
+        private int fails; private bool dropPass, dropping; private float dropAt;
+        private bool Heavy => !Ibis && heavyT >= Tune.HeavyCargoT.Value;
         private float lzAt = -100f, abortUntil = -1f, holdUntil = -1f, acceptAt = -100f, acceptLog = -100f;
 
         /// the same checks a planned landing point gets: slope, water, drop zone, enemy distance and sight
@@ -148,7 +157,7 @@ namespace AIPilotTuning
             {
                 // after the unload, leave the way we came in: full-power lift-off, turn around, out low along
                 // the approach line, then home. Not the stock vertical climb to 20 m and back into the fight.
-                if (!egressing && hasLz && phase == Phase.Land && Geo.FlatDist(lz, Me) < 300f)
+                if (!egressing && hasLz && phase >= Phase.Hover && Geo.FlatDist(lz, Me) < 300f)
                 {
                     egressing = true; egressAt = Now; egressFrom = lz; egressDir = -u;
                     Flying.Remove(a); Egressing[a] = this;
@@ -203,6 +212,8 @@ namespace AIPilotTuning
                     if (p != null) p.SwitchState(p.AIHeloLandingState);
                     return true;
                 }
+                if (dropping) Plugin.Decision(a, $"AIRDROP: cargo out {Now - dropAt:F0} s after the drop started -> home");
+                fails = 0; dropPass = false; dropping = false;
                 Release(); hasLz = false; hasGoal = false; return false;
             }
             if (Now < abortUntil)
@@ -215,7 +226,9 @@ namespace AIPilotTuning
                 if (a.gearDeployed) a.SetGear(false);
                 return true;
             }
-            bool landed = a.radarAlt < 0.5f;
+            // a Tarantula that spawns on the ground or in a low hover with cargo unloaded it on the spot.
+            // "landed" only counts on our own landing point; on the ground anywhere else it plans a point and flies there.
+            bool landed = a.radarAlt < 0.5f && hasLz && phase >= Phase.Hover && Geo.FlatDist(lz, Me) < 300f;
             // from the hover onto the point nothing breaks the landing off; the priority is getting the cargo out
             bool committed = hasLz && phase >= Phase.Hover;
             if (!committed && (!hasGoal || Now - goalAt > 30f))
@@ -225,19 +238,42 @@ namespace AIPilotTuning
                 hasGoal = true; goalAt = Now;
             }
             float lzDist = hasLz ? Geo.FlatDist(lz, Me) : float.MaxValue;
-            if (!committed && hasLz && !landed && lzDist < 8000f && T.hMissiles(s) != null && T.hMissiles(s).Count > 0)
+            // on an airdrop pass, an abort condition inside 1 km of the drop zone drops the cargo there and then
+            if (dropPass && hasLz && !dropping && lzDist < 1000f)
             {
+                string ab = null;
+                if (T.hMissiles(s) != null && T.hMissiles(s).Count > 0) ab = "missile inbound";
+                else foreach (var f in Foes(goal)) if (Geo.FlatDist(f.Key, lz) < MinD * 0.6f) { ab = "enemy next to the drop zone"; break; }
+                if (ab != null) StartDrop(a, $"{ab}, {lzDist:F0} m from the drop zone -> drop now");
+            }
+            if (!committed && !dropping && hasLz && !landed && lzDist < 8000f && T.hMissiles(s) != null && T.hMissiles(s).Count > 0)
+            {
+                // Cold Front (Dec 24): Tarantula #1640 switched to the airdrop pass, then aborted three more drop zones for
+                // missiles 3-6 km out and re-planned each time. On a drop pass: evade 10 s, keep the same drop zone.
+                if (dropPass)
+                {
+                    if (Now >= abortUntil)
+                    {
+                        Vector3 mf = Me;
+                        foreach (Missile m in T.hMissiles(s)) if (m != null) { mf = G(m.transform.position); break; }
+                        escapeDir = Geo.Flat(Me - mf).normalized;
+                        abortUntil = Now + 10f;
+                        Plugin.Decision(a, $"AIRDROP PASS: missile {lzDist / 1000f:F1} km from the drop zone -> evade 10 s, keep the drop zone");
+                    }
+                    return false;
+                }
                 badLz.Add(new KeyValuePair<Vector3, float>(lz, Now));
                 Vector3 from = Me;
                 foreach (Missile m in T.hMissiles(s)) if (m != null) { from = G(m.transform.position); break; }
                 escapeDir = Geo.Flat(Me - from).normalized;
                 if (escapeDir.sqrMagnitude < 0.5f) escapeDir = Geo.Flat(Me - lz).normalized;
                 Plugin.Decision(a, $"AIR ASSAULT ABORT: missile, {lzDist / 1000f:F1} km from the landing point -> stay low, egress 25 s, plan again");
+                Failed(a);
                 hasLz = false; abortUntil = Now + 25f; Release();
                 Timing.Abort(a);
                 return false;
             }
-            if (hasLz && !landed && phase <= Phase.RunIn && Now - lzAt > 3f)
+            if (hasLz && !landed && !dropPass && phase <= Phase.RunIn && Now - lzAt > 3f)
             {
                 lzAt = Now;
                 var foes = Foes(goal);
@@ -258,15 +294,16 @@ namespace AIPilotTuning
                         Plugin.Decision(a, $"AIR ASSAULT: landing point no longer safe ({why}), second in 90 s -> back off out of reach for 25 s, then plan once the picture settles");
                     }
                     else Plugin.Decision(a, $"AIR ASSAULT: landing point no longer safe ({why}) -> plan again");
+                    Failed(a);
                 }
             }
-            else if (!committed && hasLz && !landed && phase >= Phase.Brake && Now - lzAt > 3f)
+            else if (!committed && !dropPass && hasLz && !landed && phase >= Phase.Brake && Now - lzAt > 3f)
             {
                 lzAt = Now;
                 foreach (var f in Foes(goal)) if (Geo.FlatDist(f.Key, lz) < MinD * 0.6f)
                     {
                         badLz.Add(new KeyValuePair<Vector3, float>(lz, Now)); hasLz = false; Release();
-                        Plugin.Decision(a, "AIR ASSAULT: enemy next to the landing point -> plan again"); break;
+                        Plugin.Decision(a, "AIR ASSAULT: enemy next to the landing point -> plan again"); Failed(a); break;
                     }
             }
             if (!hasLz && !landed)
@@ -276,19 +313,25 @@ namespace AIPilotTuning
                 {
                     if (!holding && Now >= holdUntil) Plugin.Decision(a, $"AIR ASSAULT: no masked landing point near {goalName} -> hold low out of reach, re-plan every 5 s");
                     holding = true;
+                    // Inverno test (0.9.4): a fixed hold point 12 km out was a place to arrive at; the stock transport state then
+                    // set all three Tarantulas down on it, gear up. Orbit instead: the point is always ~20 deg further round
+                    // the 12 km circle from where we are, so it is never reached.
                     Vector3 away = Geo.Flat(Me - goal).normalized;
+                    if (Geo.FlatDist(Me, goal) < 14000f) away = Quaternion.AngleAxis(20f, Vector3.up) * away;
                     H.destination(s) = GP(goal + away * 12000f);
                     T.hTransportPos(s) = H.destination(s);
                     T.hTargetAlt(s) = 25f; targetDist(s) = 10000f;
                     T.hAirdrop(s) = false; hotLZ(s) = false;
                     if (a.IsAutoHoverEnabled()) a.GetControlsFilter().SetAutoHover(enabled: false);
-                    if (a.gearDeployed) a.SetGear(false);
+                    if (a.gearDeployed && a.radarAlt > 10f) a.SetGear(false);
                     owned[a] = Now;
                     return true;
                 }
                 holding = false;
             }
             if (!hasLz) return false;
+            if (!dropPass && Tune.AirdropAfterFails.Value <= 0) dropPass = true;
+            if (dropPass) return DropPass(a);
             T.hTransportPos(s) = GP(lz);
             SetTouchdown(GP(lz));
             T.hAirdrop(s) = false;
@@ -296,7 +339,12 @@ namespace AIPilotTuning
             Timing.Approach(a, L(lz));
             owned[a] = Now;
             Steer(a);
-            if (a.radarAlt < 5f) deployCargo.Invoke(s, null);
+            // unload only on the landing point (300 m accept-here rule), never at the spawn or on the way
+            // AFV6 test (0.9.4): the 20 t load sank the Tarantulas below 5 m while still hovering onto the point at 17-20
+            // kt; the cargo went out on the move, the egress (which waited for the landing phase) never started, and all
+            // three sat on the ground until the crews bailed out. Unload once landing, or stopped near the point.
+            if (a.radarAlt < 5f && hasLz && (phase == Phase.Land || (phase >= Phase.Hover && Geo.FlatDist(lz, Me) < 60f && Geo.Flat(a.rb.linearVelocity).magnitude < 4f)))
+                deployCargo.Invoke(s, null);
             return true;
         }
 
@@ -324,7 +372,7 @@ namespace AIPilotTuning
                 Vector3 carrot = toS ? S + Geo.Flat(S - me).normalized * 1500f
                                : lastLeg && Geo.FlatDist(S, me) < 3000f ? S + u * Mathf.Max(sAlong + Mathf.Clamp(sCross, 500f, 1500f), 600f) : tgt + dir * 2500f;
                 H.destination(s) = GP(carrot);
-                T.hTargetAlt(s) = CrestHold(a, TransitAgl); targetDist(s) = 10000f;
+                T.hTargetAlt(s) = CrestHold(a, TransitAgl + (Heavy ? Tune.HeavyExtraAgl.Value : 0f)); targetDist(s) = 10000f;
                 if (a.IsAutoHoverEnabled()) a.GetControlsFilter().SetAutoHover(enabled: false);
                 if (a.gearDeployed) a.SetGear(false);
                 float along = Vector3.Dot(lz - me, u);
@@ -344,16 +392,22 @@ namespace AIPilotTuning
                 // tilt-wing speed schedule (1.7 sqrt(d)) holds ~75 m/s
                 // Ibis pinnacle run 3: the carrot 2.6 km ahead on the line let a 600 m side offset (it slowed and drifted round the
                 // hill) stand, and it reached the commit distance 60 deg off the point. Aim through the point itself.
-                Vector3 dest = Ibis ? lz + Geo.Flat(lz - me).normalized * 2000f : lz - u * Mathf.Max(along - 1950f, 0f);
+                // AFV6 trace (0.9.4): heavy, the stock schedule braked to walking pace as soon as the carrot reached the point
+                // (1950 m out), and a 20 t Tarantula cannot hold height at walking pace: it sank from 50 m to the ground
+                // 900 m short. Heavy: the carrot stays 1950 m ahead (through the point) until the commit, so it keeps its
+                // speed and wing lift; the commit is placed where the stock braking ends on the point.
+                Vector3 dest = Ibis ? lz + Geo.Flat(lz - me).normalized * 2000f : Heavy ? lz + u * (1950f - along) :   /* on the line 1950 m ahead (me + u*1950 let a side offset stand: one flew past abeam at 493 m) */
+                     lz - u * Mathf.Max(along - 1950f, 0f);
                 H.destination(s) = GP(dest);
-                T.hTargetAlt(s) = CrestHold(a, RunInAgl); targetDist(s) = 10000f;
-                if (a.gearDeployed != (d < 1500f)) a.SetGear(d < 1500f);
+                T.hTargetAlt(s) = CrestHold(a, RunInAgl + (Heavy ? Tune.HeavyExtraAgl.Value : 0f)); targetDist(s) = 10000f;
+                float gearAt = Heavy ? 300f : 1500f;   // heavy: gear drag on top of 20 t dragged it to a crawl
+                if (a.gearDeployed != (d < gearAt)) a.SetGear(d < gearAt);
                 Flying[a] = this;   // Tick() watches for the commit point every physics step
             }
             if (phase >= Phase.Brake)
             {
                 if (phase != Phase.Brake || Ibis) H.destination(s) = GP(lz);   // Tarantula braking: Tick() steers the speed
-                if (!a.gearDeployed) a.SetGear(true);
+                if (!a.gearDeployed && (!Heavy || d < 300f || phase >= Phase.Hover)) a.SetGear(true);
                 Flying[a] = this;
             }
         }
@@ -363,14 +417,19 @@ namespace AIPilotTuning
         {
             Vector3 me = Me; float d = Geo.FlatDist(lz, me);
             Vector3 v = Geo.Flat(a.rb.linearVelocity); float sp = v.magnitude;
+            if (Tune.ApproachTrace.Value && Now - traceAt >= (phase >= Phase.Brake ? 1f : 2f))
+            {
+                traceAt = Now;
+                Plugin.Log?.LogInfo($"[Approach {a.unitName} #{a.persistentID}] {phase} d {d:F0} m, {sp * 1.944f:F0} kt, alt {a.radarAlt:F1} m, climb {a.rb.linearVelocity.y:F1} m/s, pitch {-Mathf.DeltaAngle(0f, a.transform.eulerAngles.x):F0}, holdAlt {T.hTargetAlt(s):F0}{(Heavy ? $", heavy {heavyT:F0} t" : "")}");
+            }
             if (phase == Phase.RunIn)
             {
                 bool aligned = sp < 5f || Vector3.Angle(v, Geo.Flat(lz - me)) < (Ibis ? 35f : 15f);   // Ibis: reverse fans brake toward the point from a steeper join (pinnacle run 2 flew through unaligned)
-                bool commit = Ibis ? d <= sp * sp / (2f * 0.8f * aBrake) + sp * 0.6f + 20f : Vector3.Dot(lz - me, u) <= 1950f;
+                bool commit = Ibis ? d <= sp * sp / (2f * 0.8f * aBrake) + sp * 0.6f + 20f : Vector3.Dot(lz - me, u) <= (Heavy ? Tune.HeavyCommitM.Value : 1950f);
                 if (aligned && commit)
                 {
                     phase = Phase.Brake;
-                    H.destination(s) = GP(lz); a.SetGear(true);
+                    H.destination(s) = GP(lz); if (!Heavy) a.SetGear(true);
                     Plugin.Decision(a, $"AIR ASSAULT: COMMIT {d:F0} m out at {sp * 1.944f:F0} kt -> {(Ibis ? "reverse fans, level" : "slow down on the tilt-wing approach schedule")}, still in forward flight, aim at the point");
                 }
                 else if (Vector3.Dot(lz - me, u) < -200f) Rejoin(a, me, d, "passed the point without committing");
@@ -380,6 +439,13 @@ namespace AIPilotTuning
                 targetDist(s) = 10000f;
                 // Ibis: the same lesson as the Tarantula: come down to 6 m over flat ground while slowing, so the end is a short settle
                 if (Ibis) { H.destination(s) = GP(lz); T.hTargetAlt(s) = slope <= 8f ? Mathf.Lerp(6f, RunInAgl, Mathf.Clamp01((sp - 12f) / 30f)) : RunInAgl; }
+                else if (Heavy)
+                {
+                    // heavy: the stock schedule's own hard stop toward the point (140 -> 20 kt in ~900 m), holding height
+                    // over the highest ground ahead; the hover then sinks it onto the point
+                    H.destination(s) = GP(lz);
+                    T.hTargetAlt(s) = Mathf.Min(Tune.HeavyBrakeAgl.Value + AheadRise(a, 10f), 80f);
+                }
                 else
                 {
                     // Tarantula: the tilt-wing autopilot flies at 1.7 sqrt(distance to its destination). Put the
@@ -387,21 +453,29 @@ namespace AIPilotTuning
                     // 2.5 m/s^2 to reach the point at walking pace (run 6: the stock schedule from 2 km took 37 s
                     // to 40 kt). Down to 6 m over flat ground as it slows, so the last step is a short settle.
                     Vector3 to = Geo.Flat(lz - me); Vector3 dir = to.sqrMagnitude > 1f ? to.normalized : u;
-                    float vt = Mathf.Min(vRunIn, Mathf.Sqrt(2f * 4f * Mathf.Max(d - 60f, 0f)) + 5f);   // run 7: it pitches up and sheds ~5 m/s^2, so 2.5 braked 500 m early and crawled in
+                    // AFV6 test (0.9.4): at 20 t, 4 m/s^2 with the nacelles tilting up sank two of three into the ground
+                    // during the brake. Heavy loads brake gentler and stay higher until the hover.
+                    float dec = Heavy ? Tune.HeavyBrakeDecel.Value : 4f;
+                    float vt = Mathf.Min(vRunIn, Mathf.Sqrt(2f * dec * Mathf.Max(d - 60f, 0f)) + 5f);
+                    // AFV6 trace (0.9.4): heavy, the tilt-wing shed 139 -> 11 kt in 500 m whatever the schedule asked, crawled,
+                    // then pitched nose-down to catch the schedule up and sagged to 4 m. Heavy: never ask for more than a
+                    // little over the speed it has (no surge), only up to 15 kt from a crawl.
+                    if (Heavy) vt = Mathf.Max(Mathf.Min(vt, sp + 1.5f), Mathf.Min(vt, 8f));   // run 7: it pitches up and sheds ~5 m/s^2, so 2.5 braked 500 m early and crawled in
                     float m = Mathf.Clamp((vt / 1.7f) * (vt / 1.7f), 8f, 4000f);
                     H.destination(s) = GP(me + dir * m + Vector3.up * (lz.y - me.y));
                     bool flat = slope <= 8f;
                     float want = flat ? Mathf.Lerp(6f, RunInAgl, Mathf.Clamp01((sp - 12f) / 30f)) : RunInAgl;
+                    if (Heavy) want = Mathf.Max(want, Tune.HeavyBrakeAgl.Value);
                     // the tilt-wing AutoAim scales its height hold by clamp01(0.005 dist + 0.01 speed - 1): a near
                     // destination at low speed shrinks it toward 0. Scale back up so it holds the height we want
                     float f = Mathf.Clamp01(m * 0.005f + sp * 0.01f - 1f);
-                    T.hTargetAlt(s) = Mathf.Min(want / Mathf.Max(f, 0.3f), 40f);
+                    T.hTargetAlt(s) = Mathf.Min((want + AheadRise(a, Heavy ? 15f : 8f)) / Mathf.Max(f, 0.3f), Heavy ? 120f : 40f);
                 }
                 if (a.IsAutoHoverEnabled()) a.GetControlsFilter().SetAutoHover(enabled: false);
                 // hover takes over where its own pull (1.5 sqrt(distance)) can stop it: 20 m/s from ~120 m
                 // Ibis run 3: its AutoAim speed schedule bottoms out at 25 m/s, so it never got under 22 m/s and flew
                 // 188 m past the point. Ibis hands over where reverse fans + hover can still stop it (3 m/s^2, 2.5 s lag).
-                bool hoverNow = Ibis ? (sp < 35f && d <= sp * sp / 6f + sp * 2.5f + 10f) : (sp < 22f && d < 250f);
+                bool hoverNow = Ibis ? (sp < 35f && d <= sp * sp / 6f + sp * 2.5f + 10f) : (sp < (Heavy ? Tune.HeavyHoverKt.Value / 1.944f : 22f) && d < 250f);
                 if (hoverNow || d < 25f)
                 {
                     phase = Phase.Hover;
@@ -411,7 +485,7 @@ namespace AIPilotTuning
             }
             // stopped a little early or late, within 300 m, on a spot that still passes every landing check:
             // put the wheels down there and accept the miss (no slow hover over to the exact point)
-            if ((phase == Phase.Brake || phase == Phase.Hover) && sp < 4f && d > 12f && d < 300f && Now - acceptAt > 1f)
+            if ((phase == Phase.Brake || phase == Phase.Hover) && sp < 4f && d > 12f && d < (Heavy ? 500f : 300f) && Now - acceptAt > 1f)
             {
                 acceptAt = Now;
                 if (SpotOk(me, out float sl, out string why))
@@ -454,13 +528,67 @@ namespace AIPilotTuning
         /// over a crest the ground drops away and the autopilot pitches down to follow it, which spikes the
         /// speed. Keep the height target near our height so the drop is taken slowly on power (3 m below each second).
         private float crestT = -100f, crestAbs;
+        /// after the second failed Air Assault attempt the next landing point is flown as an airdrop pass.
+        private void Failed(Aircraft a)
+        {
+            fails++;
+            if (fails >= Tune.AirdropAfterFails.Value && !dropPass)
+            {
+                dropPass = true;
+                Plugin.Decision(a, $"AIR ASSAULT: {fails} failed attempts -> the next landing point is flown as an airdrop pass at {Tune.DropAltitude.Value:F0} m");
+            }
+        }
+
+        private void StartDrop(Aircraft a, string why)
+        {
+            if (dropping) return;
+            dropping = true; dropAt = Now;
+            Plugin.Decision(a, $"AIRDROP: {why}");
+        }
+
+        /// Straight over the drop zone at the drop height, cargo out over it (parachutes: the game airdrops anything that
+        /// leaves above 5 m), then on along the same line; the empty-cargo egress takes over once it is all out.
+        private bool DropPass(Aircraft a)
+        {
+            Vector3 me = Me; float d = Geo.FlatDist(lz, me);
+            Vector3 dir = Geo.Flat(lz - me); dir = dir.sqrMagnitude > 1f ? dir.normalized : Geo.Flat(a.transform.forward).normalized;
+            if (dropping || d < 150f) dir = Geo.Flat(a.rb.linearVelocity).sqrMagnitude > 4f ? Geo.Flat(a.rb.linearVelocity).normalized : dir;
+            H.destination(s) = GP(lz + dir * 3000f);   // through the drop zone, no slowing for it
+            T.hTransportPos(s) = GP(lz);
+            T.hTargetAlt(s) = CrestHold(a, Tune.DropAltitude.Value); targetDist(s) = 10000f;
+            T.hAirdrop(s) = true; hotLZ(s) = false;
+            if (a.IsAutoHoverEnabled()) a.GetControlsFilter().SetAutoHover(enabled: false);
+            if (a.gearDeployed) a.SetGear(false);
+            owned[a] = Now;
+            if (!dropping && d < 150f) StartDrop(a, $"over the drop zone ({d:F0} m) at {a.radarAlt:F0} m -> cargo out");
+            if (dropping && a.radarAlt > 5f) deployCargo.Invoke(s, null);
+            return true;
+        }
+
+        /// How far the highest ground over the next `seconds` of flight (along the flat velocity, or toward the point when
+        /// slow) stands above the ground underneath now, in m (0 if it falls away). Every 25 m, at least 250 m ahead.
+        private float AheadRise(Aircraft a, float seconds)
+        {
+            Vector3 me = Me; Vector3 v = Geo.Flat(a.rb.linearVelocity);
+            Vector3 dir = v.magnitude > 8f ? v.normalized : (hasLz ? Geo.Flat(lz - me).normalized : Geo.Flat(a.transform.forward).normalized);
+            if (dir.sqrMagnitude < 0.5f) return 0f;
+            float here = me.y - a.radarAlt, top = here;
+            float reach = Mathf.Max(250f, v.magnitude * seconds);
+            if (hasLz && phase >= Phase.RunIn) reach = Mathf.Min(reach, Mathf.Max(Geo.FlatDist(lz, me) - 150f, 0f));   // not the landing point's own ground
+            for (float k = 25f; k <= reach; k += 25f) top = Mathf.Max(top, GroundG(me + dir * k));
+            return Mathf.Max(top - here, 0f);
+        }
+
         private float CrestHold(Aircraft a, float want)
         {
             // held as a height above sea level: when the ground falls away the hold sinks 3 m/s, not with the ground
             float y = Me.y, ground = y - a.radarAlt;
             float dt = Now - crestT; crestT = Now;
             if (dt > 3f) crestAbs = y;
-            crestAbs = Mathf.Max(ground + want, Mathf.Min(crestAbs, y) - 3f * Mathf.Clamp(dt, 0f, 3f));
+            // AFV6 runs (0.9.4): heavy Tarantulas flew into hill crests. The hold only knew the ground underneath; a
+            // 20 t tilt-wing climbs too slowly to follow a rise it meets. Hold the highest ground of the next seconds.
+            float rise = AheadRise(a, Heavy ? 15f : 8f);
+            crestAbs = Mathf.Max(ground + want + rise, Mathf.Min(crestAbs, y) - 3f * Mathf.Clamp(dt, 0f, 3f));
             return crestAbs - ground;
         }
 
@@ -470,7 +598,8 @@ namespace AIPilotTuning
             // on a slope the first truck can't climb away from the ramp and the second jams against it. After each
             // truck is out, slide forward (downhill) one truck length plus, so the next leaves onto clear ground and
             // anything still on the ramp tips off behind.
-            if (phase == Phase.Land && slope > 8f)
+            // 0.9.4: with RampReverse the vehicles back out of the way instead (RampClear.cs)
+            if (phase == Phase.Land && slope > 8f && !Tune.RampReverse.Value)
             {
                 WeaponStation cs = cargo(s);
                 int ammo = cs != null ? cs.Ammo : 0;
@@ -551,7 +680,7 @@ namespace AIPilotTuning
         {
             g = Vector3.zero; name = null;
             // the mission objective first (a stable goal), else the nearest known ground enemy
-            if (MissionPosition.TryGetClosestObjectivePosition(ac, out var obj) && Geo.FlatDist(obj.Position.AsVector3(), Me) < 40000f)
+            if (MissionPosition.TryGetClosestObjectivePosition(ac, out var obj) && Geo.FlatDist(obj.Position.AsVector3(), Me) < 150000f)   // Ignus Terminal Control: objective 40-44 km from the spawns
             {
                 g = obj.Position.AsVector3(); name = "the objective"; return true;
             }
@@ -656,6 +785,11 @@ namespace AIPilotTuning
             aBrake = ibis ? 3.5f : 3f;   // Ibis in-game run 1: reverse fans shed only ~3 m/s^2 level (96 -> 80 m/s in 6 s), 7 overshot by 103 m
                      // reverse fans / nacelle tilt (recorded p1 10-13 and 4-7 m/s^2, ~70 %)
             runIn = Mathf.Max(1800f, vRunIn * vRunIn / (2f * 0.8f * (ibis ? aBrake : 2.5f)) + 900f);   // Ibis: the braking it really gets (3.5), else the run-in leg is shorter than its stop
+            // Inverno run (0.9.3): the AFV6 (20 t) rolled back into the Tarantula unloading on a 20 deg slope and broke it
+            // apart. Heaviest vehicle aboard: over 15 t, slopes up to 10 deg; over 8 t, up to 15 deg; else 25.
+            float heavy = HeaviestCargo(); heavyT = heavy / 1000f;
+            float slopeCap = heavy > 15000f ? 10f : heavy > 8000f ? 15f : 25f;
+            if (slopeCap < 25f) Plugin.Decision(ac, $"AIR ASSAULT: heaviest vehicle aboard {heavy / 1000f:F0} t -> landing slopes up to {slopeCap:F0} deg only");
             var cands = new List<KeyValuePair<float, Vector3>>();
             var slopes = new Dictionary<Vector3, Vector3>();
             // each failed landing point pushes the search further out, where more terrain stands between the
@@ -697,11 +831,13 @@ namespace AIPilotTuning
                     if (bad || !HQ.IsDropZoneClear(GP(p))) continue;
                     float slp = Vector3.Angle(hit.normal, Vector3.up);
                     if (Tune.PinnacleTest.Value && (slp < Tune.PinnacleMinSlope.Value || slp > Tune.PinnacleMaxSlope.Value)) continue;   // test: only slope landings
+                    if (slp > slopeCap) continue;     // heavy vehicles: gentler slopes only
                     cands.Add(new KeyValuePair<float, Vector3>(Geo.FlatDist(p, goal) + Geo.FlatDist(p, Me) * 0.05f, p));
                     slopes[p] = hit.normal;
                 }
             }
             cands.Sort((x, y) => x.Key.CompareTo(y.Key));
+            int blocked = 0;
             bool found = false; Vector3 fp = Vector3.zero, fu = Vector3.zero, fh = Vector3.zero; bool fmask = false; List<Vector3> froute = null;
             int tried = 0;
             foreach (var c in cands)
@@ -715,6 +851,10 @@ namespace AIPilotTuning
                 if (sl > 3f && CorridorUnsafe(p, -hd, foes) == null) dir = -hd;
                 else if (CorridorUnsafe(p, dir, foes) != null) continue;
                 Vector3 st = p - dir * runIn;
+                // Inverno run (0.9.3): two Tarantulas flew their 20 m run-in into a bridge spanning the valley; the
+                // obstacle check saw it 172 m ahead, too late to climb 85 m. Reject run-ins that pass a structure.
+                string blk = RunInBlocked(p, dir);
+                if (blk != null) { if (blocked++ < 3) Plugin.Decision(ac, "AIR ASSAULT: landing point (" + p.x.ToString("F0") + ", " + p.z.ToString("F0") + ") rejected: " + blk + (blk.Contains("over the landing point") ? "" : " on the run-in line")); continue; }
                 if (!found) { found = true; fp = p; fu = dir; fh = hd; froute = new List<Vector3> { st }; fmask = false; slope = sl; }
                 if (RouteTo(Me, st, foes)) { fp = p; fu = dir; fh = hd; froute = new List<Vector3>(route); fmask = true; slope = sl; break; }
                 if (++tried >= 12) break;
@@ -724,6 +864,69 @@ namespace AIPilotTuning
             hasLz = true; phase = Phase.Transit; holding = false; toS = false; ammo0 = -1;
             if (fails > 0) Plugin.Decision(ac, $"AIR ASSAULT: {fails} landing points failed in 3 min -> search {inner / 1000f:F1}-{(inner + 4500f) / 1000f:F1} km out for more terrain cover");
             Plugin.Decision(ac, $"AIR ASSAULT PLAN at ({lz.x:F0}, {lz.z:F0}), objective ({goal.x:F0}, {goal.z:F0}), from ({Me.x:F0}, {Me.z:F0}): landing point {Geo.FlatDist(lz, goal) / 1000f:F1} km from {goalName}, slope {slope:F0} deg, approach {Mathf.Repeat(Mathf.Atan2(u.x, u.z) * Mathf.Rad2Deg, 360f):F0}, landing heading {Mathf.Repeat(Mathf.Atan2(uh.x, uh.z) * Mathf.Rad2Deg, 360f):F0}, final straight run-in leg {runIn / 1000f:F1} km long, ingress {(routeMasked ? (route.Count > 1 ? "masked, dogleg" : "masked, direct") : "direct, NOT masked")}");
+        }
+
+        /// terrain height (world) under a point, skipping any structure on top of it (a bridge deck)
+        private static float TerrainG(Vector3 w)
+        {
+            Vector3 l = L(w); float best = float.MinValue;
+            foreach (RaycastHit h in Physics.RaycastAll(new Vector3(l.x, l.y + 6000f, l.z), Vector3.down, 12000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+                if (h.collider != null && Geo.IsTerrain(h.collider) && h.point.y > best) best = h.point.y;
+            return best > float.MinValue ? best - Datum.originPosition.y : GroundG(w);
+        }
+
+        private float HeaviestCargo()
+        {
+            float m = 0f;
+            WeaponStation cs = cargo(s);
+            if (cs == null) return 0f;
+            foreach (Weapon w in cs.Weapons)
+                if (w is UnitCargo uc && uc.TryGetCargoRects(out IReadOnlyList<UnitDefinition> units, out _))
+                    foreach (UnitDefinition d in units) if (d != null) m = Mathf.Max(m, d.mass);
+            return m;
+        }
+
+        /// a structure over 15 m tall (bridge, pylon, tower, tall building) on the straight run-in at its 20 m height, or in the hover column
+        /// over the point. Terrain is the terrain-following's job; only non-terrain colliders count.
+        private string RunInBlocked(Vector3 p, Vector3 dir)
+        {
+            if (ac == null) return null;
+            int mask = PhysicsLayers.DefaultMask | PhysicsLayers.StaticsMask;
+            Vector3 prev = Vector3.zero; bool havePrev = false;
+            for (float d = runIn; d >= -20f; d -= 50f)
+            {
+                Vector3 w = p - dir * Mathf.Max(d, 0f);
+                float agl = d > 400f ? RunInAgl : Mathf.Lerp(3f, RunInAgl, d / 400f);
+                Vector3 q = L(new Vector3(w.x, TerrainG(w) + agl + 2f, w.z));
+                if (havePrev)
+                {
+                    Vector3 seg = q - prev; float len = seg.magnitude;
+                    if (len > 1f)
+                        foreach (RaycastHit h in Physics.SphereCastAll(prev, 14f, seg / len, len, mask, QueryTriggerInteraction.Ignore))
+                        {
+                            if (h.collider == null || h.distance <= 0f) continue;
+                            if (Geo.IsTerrain(h.collider)) continue;
+                            if (h.collider.GetComponentInParent<Unit>() != null) continue;    // vehicles and aircraft move
+                            // runs over houses and small buildings are fine (towns, Ignus). Only what stands taller
+                            // than 15 m above the terrain counts: bridges over valleys, pylons, towers, tall buildings.
+                            float topY = h.point.y;
+                            if (Physics.Raycast(h.point + Vector3.up * 400f, Vector3.down, out RaycastHit d2, 420f, mask, QueryTriggerInteraction.Ignore)) topY = Mathf.Max(topY, d2.point.y);
+                            float tall = topY - Datum.originPosition.y - TerrainG(G(h.point));
+                            if (tall < 15f) continue;
+                            return $"{h.collider.name} ({tall:F0} m tall)";
+                        }
+                }
+                prev = q; havePrev = true;
+            }
+            Vector3 top = L(p) + Vector3.up * 80f;
+            foreach (RaycastHit h in Physics.SphereCastAll(top, ac.maxRadius + 3f, Vector3.down, 74f, mask, QueryTriggerInteraction.Ignore))
+            {
+                if (h.collider == null || h.distance <= 0f || Geo.IsTerrain(h.collider)) continue;
+                if (h.collider.GetComponentInParent<Unit>() != null) continue;
+                if (h.point.y - Datum.originPosition.y - TerrainG(G(h.point)) < 3f) continue;   // ground-level clutter
+                return h.collider.name + " over the landing point";
+            }
+            return null;
         }
 
         /// every armed enemy seen on this flight, kept after its track fades (a unit dropping out of the picture
@@ -927,6 +1130,35 @@ namespace AIPilotTuning
                 return !Landing.Get(__instance).Check();
             }
             catch (Exception e) { Plugin.Warn("Landing.EgressCheck", e); return true; }
+        }
+    }
+
+    /// all four starting Tarantulas belly-landed at their spawn and unloaded there. The
+    /// objective sat 40-44 km away (past the 40 km goal limit) and no enemy vehicle was known yet, so Air Assault let
+    /// the stock state fly, and it unloaded on the spot. Guard: a tuned transport never unloads on the ground within
+    /// 3 km of where it first appeared, unless it is on its own Air Assault landing point.
+    [HarmonyPatch(typeof(AIHeloTransportState), "DeployCargo")]
+    internal static class AIHeloTransportState_DeployCargo_Guard
+    {
+        internal static readonly Dictionary<Aircraft, Vector3> spawn = new Dictionary<Aircraft, Vector3>();
+        private static readonly Dictionary<Aircraft, float> logAt = new Dictionary<Aircraft, float>();
+        private static bool Prefix(AIHeloTransportState __instance)
+        {
+            try
+            {
+                Aircraft a = H.aircraft(__instance);
+                if (a == null || !Plugin.Active(a) || !Tune.LandVehicles.Value || a.radarAlt > 5f) return true;
+                if (!spawn.TryGetValue(a, out Vector3 sp)) return true;
+                if (Geo.FlatDist(sp, a.transform.position) > 3000f) return true;
+                if (Landing.Get(__instance).OnOwnPoint) return true;
+                if (!logAt.TryGetValue(a, out float t) || Time.timeSinceLevelLoad - t > 30f)
+                {
+                    logAt[a] = Time.timeSinceLevelLoad;
+                    Plugin.Decision(a, "AIR ASSAULT: stock unload at the spawn blocked -> keep the cargo for a landing point");
+                }
+                return false;
+            }
+            catch (Exception e) { Plugin.Warn("Landing.DeployGuard", e); return true; }
         }
     }
 
