@@ -182,7 +182,7 @@ namespace AIPilotTuning
             Fuel.Sample(ac, ci != null ? ci.throttle : 1f, CruisePower(), Now);
             if (!Tune.FuelOn.Value) return false;
             float lv = Fuel.Level(ac);
-            if (lv < 0f) return false;
+            if (lv <= 0f) return false; // GetFuelLevel gives 0 for an aircraft with no fuel tanks
             if (!fuelJoker && lv < Tune.FuelJoker.Value)
             {
                 fuelJoker = true;
