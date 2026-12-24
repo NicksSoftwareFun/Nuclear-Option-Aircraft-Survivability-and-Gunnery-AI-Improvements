@@ -79,6 +79,28 @@ namespace AIPilotTuning
             catch { return -1f; }
         }
 
+        // afterburners light above throttle 0.9 (JetNozzle afterburner throttleStart 0.9 on the stock jets), and
+        // the Revoker, Ifrit, FastBomber1 cruise at exactly 0.9: transit on an afterburner jet stays a bit below that
+        private static readonly Type nozzleType = HarmonyLib.AccessTools.TypeByName("JetNozzle");
+        private static readonly FieldInfo abField = nozzleType != null ? HarmonyLib.AccessTools.Field(nozzleType, "afterburners") : null;
+        private static readonly ConditionalWeakTable<Aircraft, object> abCache = new ConditionalWeakTable<Aircraft, object>();
+
+        internal static bool HasAfterburner(Aircraft ac)
+        {
+            if (nozzleType == null || abField == null || ac == null) return false;
+            object v = abCache.GetValue(ac, a =>
+            {
+                try
+                {
+                    foreach (Component c in a.GetComponentsInChildren(nozzleType, true))
+                        if (abField.GetValue(c) is Array arr && arr.Length > 0) return (object)true;
+                }
+                catch { }
+                return (object)false;
+            });
+            return (bool)v;
+        }
+
         // per-aircraft burn rate in transit (fraction per second at cruise power), learned in flight
         private class Burn { public float lastLevel = -1f, lastAt, rate; public int samples; }
         private static readonly ConditionalWeakTable<Aircraft, Burn> burns = new ConditionalWeakTable<Aircraft, Burn>();
@@ -147,6 +169,7 @@ namespace AIPilotTuning
         {
             float set = Tune.FuelTransitThrottle.Value;
             float c = set > 0f ? set : (P != null ? P.cruiseThrottle : 0.8f);
+            if (set <= 0f && Fuel.HasAfterburner(ac)) c = Mathf.Min(c, Tune.FuelDryCap.Value);
             return Mathf.Clamp(c, 0.3f, 1f);
         }
 
