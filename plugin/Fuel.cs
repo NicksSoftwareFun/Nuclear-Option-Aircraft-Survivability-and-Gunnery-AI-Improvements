@@ -139,13 +139,20 @@ namespace AIPilotTuning
         internal bool FuelJoker => fuelJoker && Tune.FuelOn.Value;
 
         /// Danger right now: a missile on us, inside a known air defence ring that can see us, or a fighter within reach.
+        private float powerCheckAt = -100f;
+        private bool powerNeeded;
+
+        /// The mode checks call this every frame; the ring and line-of-sight test runs once a second per aircraft.
         private bool PowerNeeded()
         {
             if (F.missileAlerts(s) != null && F.missileAlerts(s).Count > 0) return true;
-            if (InEnvelope(Me, 1.1f) != null) return true;
-            foreach (Threat t in Threats)
-                if (t.fighter && Geo.FlatDist(t.pos, Me) < t.range * 1.3f) return true;
-            return false;
+            if (Now - powerCheckAt < 1f && Now >= powerCheckAt) return powerNeeded;
+            powerCheckAt = Now;
+            powerNeeded = InEnvelope(Me, 1.1f) != null;
+            if (!powerNeeded)
+                foreach (Threat t in Threats)
+                    if (t.fighter && Geo.FlatDist(t.pos, Me) < t.range * 1.3f) { powerNeeded = true; break; }
+            return powerNeeded;
         }
 
         /// Throttle for the plugin's transit modes. Full power when in danger or when the mode asks for a dash,
