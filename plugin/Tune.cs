@@ -6,6 +6,8 @@ namespace AIPilotTuning
     /// (config file, or the quick start's "set Section.Key value") takes effect at once.
     internal static class Tune
     {
+        internal static ConfigEntry<bool> FuelOn;
+        internal static ConfigEntry<float> FuelTransitThrottle, FuelDashKm, FuelEgressDashS, FuelJoker, FuelReserve, FuelRouteFactor;
         internal static ConfigEntry<bool> BombSupportOn, NukeOn, BaseDefenceOn, HeloRtbOn, WaterOn, SeaNoTargetGuard, LayerOn, SamFirstOn, SamFirstSeadOnly, ExpendableOn, IrDiscipline, EcmHoldOn;
         internal static ConfigEntry<string> WaterLightTypes, PinnaclePoint;
         internal static ConfigEntry<bool> LandVehicles, PinnacleTest;
@@ -15,6 +17,13 @@ namespace AIPilotTuning
 
         internal static void Bind(ConfigFile c)
         {
+            FuelOn = c.Bind("Fuel", "Enabled", true, "Cruise power in the plugin's transit modes (reposition, egress after the break, armed recon, seek) unless a missile is inbound, a known air defence can see us or a fighter is in reach; joker and bingo fuel checks.");
+            FuelTransitThrottle = c.Bind("Fuel", "TransitThrottle", 0f, "Throttle for transit legs (0 = the aircraft's own cruise throttle, as stock uses on the way home).");
+            FuelDashKm = c.Bind("Fuel", "DashKm", 8f, "Full power for the last this many km to a release point, so the pop-up starts fast.");
+            FuelEgressDashS = c.Bind("Fuel", "EgressDashSeconds", 15f, "Full power for this long at the start of an egress, then cruise power once nothing can reach us.");
+            FuelJoker = c.Bind("Fuel", "JokerFraction", 0.35f, "Below this fuel fraction: no new armed recon, seeks or air hunts, no landing aborts back into a fight.");
+            FuelReserve = c.Bind("Fuel", "Reserve", 0.3f, "Bingo: fuel left at cruise must cover the time home x (1 + this) + 2 min, or the aircraft goes home now.");
+            FuelRouteFactor = c.Bind("Fuel", "RouteFactor", 1.3f, "Bingo: straight-line distance home x this, for routing around air defence.");
             BombSupportOn = c.Bind("Bomb", "SupportEnabled", true, "Bomb runs by aircraft that also carry air-to-ground missiles: a sized missile salvo at missile air defence covering the run-in (from outside its reach), timed shots at gun air defence near the aim point.");
             PinnaclePoint = c.Bind("Logistics", "PinnaclePoint", "", "Test only: Air Assault picks only landing points within 400 m of this map point, \"x,z\" (empty: off).");
             PinnacleMinSlope = c.Bind("Logistics", "PinnacleMinSlope", 10f, "Test only, with PinnacleTest: smallest slope (deg) a landing point may have.");

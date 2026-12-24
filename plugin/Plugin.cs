@@ -15,7 +15,7 @@ namespace AIPilotTuning
     {
         public const string Guid = "nick.nuclearoption.aipilottuning";
         public const string Name = "Aircraft Survivability and Gunnery AI Improvements";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;

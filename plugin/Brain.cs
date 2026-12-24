@@ -665,6 +665,7 @@ namespace AIPilotTuning
                 F.ToLanding(s);
                 return true;
             }
+            if (FuelTick()) return true;
             if (StuckCheck()) return true;
             if (huntSite != null && huntSite.disabled) { Plugin.Decision(ac, $"{huntSite.unitName} destroyed, hunt over"); huntSite = null; }
             PickCoveringSam();
@@ -1766,7 +1767,7 @@ namespace AIPilotTuning
         private void CheckEgress()
         {
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(Now - modeSince < Tune.FuelEgressDashS.Value, "egress");
             F.aimEffort(s) = 0.8f;
             F.followTerrain(s) = true;
             F.aimVelocity(s) = true;
@@ -2103,7 +2104,7 @@ namespace AIPilotTuning
             }
             if (ScoutReplan()) return;
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(repD < Tune.FuelDashKm.Value * 1000f, "reposition");
             F.aimEffort(s) = 0.5f;
             F.followTerrain(s) = true;
             F.aimVelocity(s) = true;
@@ -2431,6 +2432,7 @@ namespace AIPilotTuning
         // ------------------------------------------------------------------ seek a hunted site down its radar bearing
         private void StartSeek(Unit site)
         {
+            if (FuelJoker) return;
             if (!rwr.TryGetValue(site, out var b) && !(site.radar != null && rwr.TryGetValue(site.radar.GetAttachedUnit(), out b)))
             {
                 Plugin.Decision(ac, $"No track and no radar bearing on {site.unitName}: can't hunt it until our side finds it");
@@ -2446,7 +2448,7 @@ namespace AIPilotTuning
         private void CheckSeek()
         {
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(false, "seek");
             F.followTerrain(s) = true;
             F.aimVelocity(s) = true;
             F.targetHeight(s) = MinAlt;
@@ -2601,6 +2603,7 @@ namespace AIPilotTuning
         private bool TryStartRecon()
         {
             if (Nuke.Sortie(ac)) return false;
+            if (FuelJoker) return false;
             if (!node.armedRecon || Memory.MunitionsLeft(ac) <= 0 || !HasStrikeMunitions()) return false;
             // balance: never start a search from inside known air defence (typical right after take-off from a
             // contested base): get out first, the search starts once we are clear
@@ -2643,7 +2646,7 @@ namespace AIPilotTuning
         private void CheckRecon()
         {
             ControlInputs ci = F.controlInputs(s);
-            if (ci != null) ci.throttle = 1f;
+            if (ci != null) ci.throttle = TransitThrottle(false, "armed recon");
             F.aimVelocity(s) = true;
             F.allowTargetAssessment(s) = true;
             Unit t = F.currentTarget(s);

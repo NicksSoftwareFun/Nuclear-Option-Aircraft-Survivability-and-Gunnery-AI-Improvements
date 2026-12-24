@@ -122,7 +122,7 @@ namespace AIPilotTuning
             }
             else if (p?.currentState != null) parts.Add(p.currentState.GetType().Name.Replace("AIPilot", "").Replace("State", ""));
             PowerSupply ps = a.GetPowerSupply();
-            parts.Add($"{a.speed * 3.6f:F0} km/h, {a.radarAlt:F0} m AGL, power {(ps != null ? ps.GetCharge() * 100f : 0f):F0}%{(a.countermeasureTrigger ? ", COUNTERMEASURES" : "")}");
+            parts.Add($"{a.speed * 3.6f:F0} km/h, {a.radarAlt:F0} m AGL, power {(ps != null ? ps.GetCharge() * 100f : 0f):F0}%{(Fuel.Level(a) >= 0f ? $", fuel {Fuel.Level(a) * 100f:F0}%" : "")}{(a.countermeasureTrigger ? ", COUNTERMEASURES" : "")}");
             return string.Join("\n", parts);
         }
     }

@@ -3,7 +3,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>AIPilotTuning</AssemblyName>
     <RootNamespace>AIPilotTuning</RootNamespace>
-    <Version>0.9.0</Version>
+    <Version>0.9.1</Version>
     <Authors>NicksSoftwareFun</Authors>
     <Company>NicksSoftwareFun</Company>
     <Product>Aircraft Survivability and Gunnery AI Improvements</Product>

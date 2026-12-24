@@ -76,6 +76,7 @@ namespace AIPilotTuning
         private bool TryAirHunt(string why)
         {
             if (Nuke.Sortie(ac)) return false;
+            if (FuelJoker || !FuelOk()) return false;
             if (Now - airHuntAt < 20f || !AirTargetNear(ac, out Unit u, out float d, out WeaponStation aam)) return false;
             // 0.8.17: a Hammerhead went home -> AIR hunt -> broke off from a SAM -> home 16 times in 40 min without a shot.
             // Two hunts with no missile fired in between and we go home for good.
@@ -399,7 +400,7 @@ namespace AIPilotTuning
                 if (now - t[0] < 45f && now >= t[0]) return true;
                 if (!Brain.AirTargetNear(ac, out Unit u, out float d, out WeaponStation aam) || d > aam.WeaponInfo.targetRequirements.maxRange * 1.2f) return true;
                 Brain br = Brain.Of(ac);
-                if (br != null && (br.airHuntFails >= 2 || br.HuntSpent())) return true;
+                if (br != null && (br.airHuntFails >= 2 || br.HuntSpent() || br.FuelJoker)) return true;
                 t[0] = now;
                 Plugin.Decision(ac, $"LANDING ABORTED: {u.unitName} {d / 1000f:F1} km away and {aam.Ammo} {aam.WeaponInfo.weaponName} left -> back into the fight");
                 p.SwitchState(p.AICombatState);
