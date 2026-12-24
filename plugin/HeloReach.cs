@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// (Terminal Control, Ignus): a helicopter with no targets on its own island or the islands next to it
+    /// a helicopter with no targets on its own island or the islands next to it
     /// should go home and land, freeing its slot for a jet, instead of crossing the open sea to the far islands.
     /// Generic, from the terrain: land cells (500 m) are grouped into "reach groups": land connected by water gaps of at
     /// most Helo.MaxWaterCrossKm (on Ignus the near-island gaps are 2-6 km, the far ones 12 km and more).
@@ -137,7 +137,7 @@ namespace AIPilotTuning
             note.checkedAt = now;
             Build();
             int mine = GroupAt(ac.transform.position);
-            // 0.8.64 (a Chicane idling at sea): over water, the group of the nearest land within the crossing limit
+            // 0.8.64 over water, the group of the nearest land within the crossing limit
             if (mine == 0) mine = NearestGroup(ac.transform.position, Mathf.CeilToInt(Tune.HeloMaxWaterCrossKm.Value * 1000f / Cell));
             if (mine == 0) { if (!CanHitSurface(ac)) { why = "nothing left that can hit a ground target"; return true; } why = $"over open sea, no land within {Tune.HeloMaxWaterCrossKm.Value:F0} km"; return true; }
             if (!CanHitSurface(ac)) { why = "nothing left that can hit a ground target"; return true; }

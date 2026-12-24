@@ -478,7 +478,8 @@ namespace AIPilotTuning
                 node = n;
             }
             int m = LogMode();
-            bool convoy = Now > escortBlockUntil && node.armedRecon && Armed() && FindConvoy(out convoyC, out convoyH, out convoyN);
+            // the Tarantula never flies convoy escort
+            bool convoy = Now > escortBlockUntil && node.armedRecon && !(ac.autopilot is AutopilotTiltwing) && Armed() && FindConvoy(out convoyC, out convoyH, out convoyN);
             // 0.8.64 a convoy across more open water than the crossing limit is not ours to escort
             if (convoy && Geo.FlatDist(convoyC, Me) > 3000f && !HeloReach.SameGroup(Me, convoyC) && Water.Km(Me, convoyC) > Tune.HeloMaxWaterCrossKm.Value)
             {
@@ -619,7 +620,7 @@ namespace AIPilotTuning
                 }
                 if (!Brain.ReconGoal(ac, out Vector3 g, out reconName)) return false;
                 g = Geo.LandCentre(g, out bool movedC);
-                // 0.8.69 (Terminal Control): Tarantulas flew 20+ km out over the sea to search an objective on
+                // 0.8.69 Tarantulas flew 20+ km out over the sea to search an objective on
                 // another island, spent the whole search time in transit and turned home. A helicopter searches only land it
                 // can reach without a long open-water crossing (the same crossing limit as its targets).
                 if (!HeloReach.SameGroup(Me, g))

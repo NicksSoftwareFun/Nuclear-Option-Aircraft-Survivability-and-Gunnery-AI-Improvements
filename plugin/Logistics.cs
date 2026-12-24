@@ -252,7 +252,8 @@ namespace AIPilotTuning
             }
 
             // radar lock without a missile yet: side-on and down for a few seconds, then carry on
-            if (dest == null && Now < lockUntil && !onGround)
+            bool assault = helo && Landing.Owns(ac);   // the Air Assault plans its own masked route and height
+            if (dest == null && Now < lockUntil && !onGround && !assault)
             {
                 Vector3 beam = Vector3.Cross(Vector3.up, lockDir);
                 if (Vector3.Dot(beam, ac.transform.forward) < 0f) beam = -beam;
@@ -262,7 +263,7 @@ namespace AIPilotTuning
 
             // transit: route around known air defence, helicopters low
             float far = airdrop ? DropRun : helo ? 2500f : 8000f;
-            if (dest == null && d > far && !(helo ? ac.IsAutoHoverEnabled() : T.pDropping((AIPilotTransportState)s)))
+            if (dest == null && !assault && d > far && !(helo ? ac.IsAutoHoverEnabled() : T.pDropping((AIPilotTransportState)s)))
             {
                 if (Now - routeAt > 1f)
                 {

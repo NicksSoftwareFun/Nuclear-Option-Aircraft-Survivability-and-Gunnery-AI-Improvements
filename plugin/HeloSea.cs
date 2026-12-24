@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// (Terminal Control): Chicanes, Ibises and Tarantulas with no target flew aimlessly out to sea.
+    /// Chicanes, Ibises and Tarantulas with no target flew aimlessly out to sea.
     /// Stock AIHeloCombatState.NoTarget flies to the closest active objective position when there is no enemy
     /// contact. On Terminal Control the closest objective is often a "hunt down / destroy the ships" objective,
     /// so the stock point is a carrier group far out at sea. Our armed recon (land points only) covers a helicopter
@@ -83,7 +83,7 @@ namespace AIPilotTuning
         }
     }
 
-    /// (Terminal Control): helicopters took Shard Class Corvettes and patrol boats 15-28 km out at sea
+    /// helicopters took Shard Class Corvettes and patrol boats 15-28 km out at sea
     /// as targets (AGM-48 / AGM-68), flew out over open water and were shot down by the corvettes (5 of 8 helicopter
     /// losses). Ships out at sea are for the anti-ship carriers (Medusa, AGM-99): a helicopter keeps a ship target only
     /// when it is close (a direct threat, under 8 km) or when we can shoot from outside the ship's air defence.

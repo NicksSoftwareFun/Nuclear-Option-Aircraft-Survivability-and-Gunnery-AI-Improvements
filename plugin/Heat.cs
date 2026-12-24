@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// Side-wide danger memory (after one Anvil killed six Crickets in 130 s, each flying into the
-    /// spot where the one before died). A coarse grid per side: a friendly lost, gunfire or a missile warning heats the
+    /// Side-wide danger memory. A coarse grid per side: a friendly lost, gunfire or a missile warning heats the
     /// cells around where it happened (what the pilots there would call out), heat fades with a 4 min half-life.
     /// Route, release-point and cover planning treat hot cells like known air defence. Writes only on events, reads a
     /// handful of cells when a route or release point is checked: no per-frame cost.

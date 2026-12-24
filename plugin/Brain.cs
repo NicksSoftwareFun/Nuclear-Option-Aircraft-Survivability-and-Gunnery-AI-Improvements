@@ -1156,7 +1156,7 @@ namespace AIPilotTuning
                 Plugin.Decision(ac, $"THREAT {unit.unitName} ({why}, {dist / 1000f:F1} km) -> {(laserState == 1 ? "laser shot about to leave the rail" : "laser missile in flight")}, hold the laser on {target.unitName}");
                 return;
             }
-            // 0.8.34 (Inverno: Vortexes never fought BVR): against an aircraft, a known SAM's ring alone
+            // 0.8.34 (Vortexes never fought BVR): against an aircraft, a known SAM's ring alone
             // is not a reason to break off. The R9 Stratolance reaches 50 km and covers most of a valley; the strike
             // rule turned every Vortex away from its air target and sent it home. Break only when the site has us in
             // view (radar lock), fires, or shoots at us.

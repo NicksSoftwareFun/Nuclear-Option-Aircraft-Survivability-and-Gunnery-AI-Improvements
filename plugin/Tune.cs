@@ -7,13 +7,22 @@ namespace AIPilotTuning
     internal static class Tune
     {
         internal static ConfigEntry<bool> BombSupportOn, NukeOn, BaseDefenceOn, HeloRtbOn, WaterOn, SeaNoTargetGuard, LayerOn, SamFirstOn, SamFirstSeadOnly, ExpendableOn, IrDiscipline, EcmHoldOn;
-        internal static ConfigEntry<string> WaterLightTypes;
-        internal static ConfigEntry<float> DropAltitude, BombInfraBonus, NukeSkillBonus, NukeInterceptPenalty, NukeValueFactor, NukeFriendlyMargin, NukeEscapeFactor, BaseDefencePriority, BaseDepartHeight, HeloMaxWaterCrossKm, WaterCostPerKm, WaterFastJetFactor, LayerRingPenalty, SamFirstMinMissiles, EscortShareKm, EscortHoldS, EscortDangerGroundKm,
+        internal static ConfigEntry<string> WaterLightTypes, PinnaclePoint;
+        internal static ConfigEntry<bool> LandVehicles, PinnacleTest;
+        internal static ConfigEntry<float> PinnacleMinSlope, PinnacleMaxSlope;
+        internal static ConfigEntry<float> LandMinEnemyKm, LandMaskMargin, DropAltitude, BombInfraBonus, NukeSkillBonus, NukeInterceptPenalty, NukeValueFactor, NukeFriendlyMargin, NukeEscapeFactor, BaseDefencePriority, BaseDepartHeight, HeloMaxWaterCrossKm, WaterCostPerKm, WaterFastJetFactor, LayerRingPenalty, SamFirstMinMissiles, EscortShareKm, EscortHoldS, EscortDangerGroundKm,
             EscortDangerAirKm, IrRearKmHigh, IrSnapKmHigh, IrRearKmMid, IrSnapKmMid, IrRearAspect, BankCapLow, BankCapSinking, EcmReserve;
 
         internal static void Bind(ConfigFile c)
         {
             BombSupportOn = c.Bind("Bomb", "SupportEnabled", true, "Bomb runs by aircraft that also carry air-to-ground missiles: a sized missile salvo at missile air defence covering the run-in (from outside its reach), timed shots at gun air defence near the aim point.");
+            PinnaclePoint = c.Bind("Logistics", "PinnaclePoint", "", "Test only: Air Assault picks only landing points within 400 m of this map point, \"x,z\" (empty: off).");
+            PinnacleMinSlope = c.Bind("Logistics", "PinnacleMinSlope", 10f, "Test only, with PinnacleTest: smallest slope (deg) a landing point may have.");
+            PinnacleMaxSlope = c.Bind("Logistics", "PinnacleMaxSlope", 20f, "Test only, with PinnacleTest: largest slope (deg) a landing point may have (25 is the hard limit).");
+            PinnacleTest = c.Bind("Logistics", "PinnacleTest", false, "Test only: Air Assault picks only landing points on 10-20 degree slopes (pinnacle landings).");
+            LandVehicles = c.Bind("Logistics", "LandVehicles", true, "Helicopters land combat vehicles at a terrain-masked landing zone near the fight instead of airdropping them.");
+            LandMinEnemyKm = c.Bind("Logistics", "LandMinEnemyKm", 2.5f, "Minimum distance from the landing zone to the nearest known enemy (x1.5 below skill 0.75).");
+            LandMaskMargin = c.Bind("Logistics", "LandMaskMargin", 30f, "Height above the landing zone (and 40 m + this over the last km of the approach) that must stay hidden from known enemies.");
             DropAltitude = c.Bind("Logistics", "DropAltitude", 210f, "Parachute cargo drops (helicopter vehicle, repair and naval supply drops, cargo plane airdrops): drop-run height above ground in m. Stock flies 200.");
             BombInfraBonus = c.Bind("Bomb", "InfraBonus", 1.5f, "Bomb carriers with missiles that can saturate the air defence there: score multiplier for infrastructure clusters (factories, airfield buildings, bunkers).");
             NukeOn = c.Bind("Nuke", "Enabled", true, "An aircraft with a nuclear store aboard flies only for that weapon: targets worth it, safe release, egress.");

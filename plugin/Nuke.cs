@@ -133,10 +133,15 @@ namespace AIPilotTuning
             // 0.8.62: a big bomb lands outside the guns' reach (offset lob) and still catches them in the blast
             if (guns > 0 && (wi.bomb || !wi.missile) && R >= 3000f)
             {
-                bool lob = true;
+                // 0.8.72: the guided glide bomb goes to the locked unit; a proxy lock clear of the guns stands in for the lob
+                float gr = 0f;
                 foreach (Threat t in Memory.Known(hq))
-                    if (!t.fighter && (t.gunAA || t.unit is Ship) && Geo.FlatDist(t.pos, aim) < Mathf.Max(t.range, 2500f) && Mathf.Max(t.range, 2500f) + 500f > R * 0.6f) lob = false;
-                if (lob) guns = 0;
+                    if (!t.fighter && t.gunAA && Geo.FlatDist(t.pos, aim) < Mathf.Max(t.range, 2500f)) gr = Mathf.Max(gr, Mathf.Max(t.range, 2500f));
+                bool shipGuns = false;
+                foreach (Threat t in Memory.Known(hq))
+                    if (!t.fighter && t.unit is Ship && Geo.FlatDist(t.pos, aim) < Mathf.Max(t.range, 2500f)) shipGuns = true;
+                // a proxy lock clear of the guns, or (land guns only) a standoff salvo that kills them first
+                if (NukeRun.Proxy(ac, target, wi, out _) != null || (!shipGuns && NukeRun.CanSuppressGuns(ac, guns, gr))) guns = 0;
             }
             e.score = score; e.enemies = n;
             e.need = Tune.NukeValueFactor.Value * (ac.definition.value + wi.costPerRound);
@@ -273,6 +278,8 @@ namespace AIPilotTuning
             if (Time.timeSinceLevelLoad > dd.until) { dd.shots = 0; dd.until = Time.timeSinceLevelLoad + 60f; }
             dd.hq = hq; dd.need = Mathf.Max(n, 2); dd.nuke = nuke;
         }
+
+        internal static float ImpactIn(Unit t) => expected.TryGetValue(t, out Dead d) ? d.deadAt - Time.timeSinceLevelLoad : -1f;
 
         internal static int SalvoShots(Unit t) => expected.TryGetValue(t, out Dead d) && Time.timeSinceLevelLoad <= d.until ? d.shots : 0;
 

@@ -292,6 +292,7 @@ namespace AIPilotTuning
     internal static class Missile_TakeDamage
     {
         private static readonly AccessTools.FieldRef<Missile, float> hitpoints = AccessTools.FieldRefAccess<Missile, float>("hitpoints");
+        private static readonly HashSet<Unit> shipLogged = new HashSet<Unit>();
 
         private static void Prefix(Missile __instance, out bool __state) => __state = !__instance.disabled && hitpoints(__instance) > 0f;
 
@@ -303,6 +304,12 @@ namespace AIPilotTuning
                 FactionHQ hq = __instance.NetworkHQ;
                 if (hq == null || !UnitRegistry.TryGetUnit(dealerID, out Unit dealer) || dealer == null || dealer == __instance || dealer.NetworkHQ == hq) return;
                 if (hq.GetTrackingData(dealer.persistentID) == null) return;
+                // ships intercept munitions as a matter of course (CIWS, naval guns): never a reason to raise their priority
+                if (dealer is Ship)
+                {
+                    if (!shipLogged.Contains(dealer)) { shipLogged.Add(dealer); Plugin.Decision(__instance.owner, $"SHIP INTERCEPT: {dealer.unitName} shot down our {__instance.GetWeaponInfo()?.weaponName ?? "munition"} -> ignored for targeting"); }
+                    return;
+                }
                 if (!Memory.Intercepts.TryGetValue(hq, out var d)) Memory.Intercepts[hq] = d = new Dictionary<Unit, int>();
                 d.TryGetValue(dealer, out int n);
                 d[dealer] = ++n;
@@ -382,7 +389,7 @@ namespace AIPilotTuning
         }
     }
 
-    /// 0.8.67 (Reprisal): Revokers with GPO-500s never went for the R9 Stratolance that later killed 9 aircraft.
+    /// 0.8.67 Revokers with GPO-500s never went for the R9 Stratolance that later killed 9 aircraft.
     /// A fast jet with free-fall bombs may attack a long-range radar SAM through a low approach that terrain hides from it,
     /// when the SAM is quiet (not radiating) or our side has been losing aircraft around it. Other threats on the way still
     /// count (the release point must be outside every other known ring), so the outer layer still goes first.

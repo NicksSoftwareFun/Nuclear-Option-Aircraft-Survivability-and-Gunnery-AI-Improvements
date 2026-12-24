@@ -117,7 +117,7 @@ namespace AIPilotTuning
         internal static string Name(Airbase ab) => ab?.SavedAirbase?.DisplayName ?? ab?.name ?? "base";
 
         // ------------------------------------------------------------------ item 2: departure from a covered base
-        private class Dep { public float groundT = -1000f; public Vector3 groundPos; public Unit from; public float logT = -1000f; public bool done; }
+        private class Dep { public float groundT = -1000f; public Vector3 groundPos; public Unit from; public float logT = -1000f; public bool done; public float maskT = -1000f; public bool masked, loggedMasked; public Vector3 maskDir; }
         private static readonly ConditionalWeakTable<Aircraft, Dep> deps = new ConditionalWeakTable<Aircraft, Dep>();
 
         internal static void TookOff(Aircraft ac)
@@ -143,13 +143,39 @@ namespace AIPilotTuning
             if (dist > t.range * 1.05f) { d.done = true; Plugin.Decision(ac, $"DEPART: out of reach of {t.unit.unitName} ({dist / 1000f:F1} km) -> own route"); return false; }
             Vector3 away = Geo.Flat(me - t.pos);
             away = away.sqrMagnitude > 1f ? away.normalized : Geo.Flat(ac.transform.forward).normalized;
+            float h = Mathf.Max(60f, Tune.BaseDepartHeight.Value);
             Vector3 aim = me + away * 6000f;
-            aim.y = Geo.Ground(aim) + Mathf.Max(60f, Tune.BaseDepartHeight.Value);
-            dest = aim.ToGlobalPosition();
-            if (d.from != t.unit || now - d.logT > 20f)
+            aim.y = Geo.Ground(aim) + h;
+            // 0.8.72: prefer a heading whose 3 km and 6 km points are hidden from the covering unit by terrain
+            if (now - d.maskT > 5f)
             {
-                d.from = t.unit; d.logT = now;
-                Plugin.Decision(ac, $"DEPART: {Name(ab)} is covered by {t.unit.unitName} ({dist / 1000f:F1} km, reach {t.range / 1000f:F1} km) -> on the deck, straight away from it, until out of reach");
+                d.maskT = now; d.masked = false;
+                Vector3 eye = t.pos; eye.y = Mathf.Max(eye.y, Geo.Ground(eye)) + 15f;
+                float best = float.MaxValue;
+                for (int a = -100; a <= 100; a += 10)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, a, 0f) * away;
+                    int hidden = 0;
+                    foreach (float r in new[] { 3000f, 6000f })
+                    {
+                        Vector3 p = me + dir * r; p.y = Geo.Ground(p) + h;
+                        if (WaterManager.IsUnderWater(new Vector3(p.x, Geo.Ground(p), p.z)) && Geo.FlatDist(p, t.pos) < dist) continue;
+                        if (!Geo.Los(eye, p)) hidden++;
+                    }
+                    float score = (2 - hidden) * 1000f + Mathf.Abs(a);
+                    if (score < best) { best = score; d.maskDir = dir; d.masked = hidden == 2; }
+                }
+            }
+            if (d.masked)
+            {
+                aim = me + d.maskDir * 6000f;
+                aim.y = Geo.Ground(aim) + h;
+            }
+            dest = aim.ToGlobalPosition();
+            if (d.from != t.unit || now - d.logT > 20f || d.masked != d.loggedMasked)
+            {
+                d.from = t.unit; d.logT = now; d.loggedMasked = d.masked;
+                Plugin.Decision(ac, $"DEPART: {Name(ab)} is covered by {t.unit.unitName} ({dist / 1000f:F1} km, reach {t.range / 1000f:F1} km) -> on the deck, {(d.masked ? $"behind terrain ({Vector3.SignedAngle(away, d.maskDir, Vector3.up):F0} deg off straight away)" : "straight away from it (no masked heading)")}, until out of reach");
             }
             return true;
         }

@@ -1,10 +1,11 @@
+using System.Collections.Generic;
 using System;
 using HarmonyLib;
 using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// 0.8.57 the plugin owns the whole low laydown run of a parachute-retarded nuclear bomb.
+    /// 0.8.57: the plugin owns the whole low laydown run of a parachute-retarded nuclear bomb.
     /// Stock AIPilotCombatModes flips FlyToTarget <-> Bombing every second for it: Bombing is entered only when
     /// targetDist < radarAlt x 2 + 5000 (5.4 km at 180 m), and UseBombs breaks the run off when the fall time to the
     /// airburst height is under 8 s with under 10 s to the target (always true for a laydown under 300 m).
@@ -47,7 +48,9 @@ namespace AIPilotTuning
             Threat best = default; float bestD = float.MaxValue; bool found = false;
             foreach (Threat th in Memory.Known(ac.NetworkHQ))
             {
-                if (th.fighter || th.gunAA || th.unit == null || th.unit.disabled || th.unit is Ship || th.range < 1000f) continue;
+                if (th.fighter || th.unit == null || th.unit.disabled || th.unit is Ship || th.range < 1000f) continue;
+                // 0.8.72: gun air defence counts only when it covers the target itself (it shoots the glide bomb down there)
+                if (th.gunAA && (!nuke || Geo.FlatDist(th.pos, tp) > Mathf.Max(th.range, 2500f) + 1500f)) continue;
                 if (SegDist(me, tp, th.pos) > th.range + 500f) continue;
                 float d = Geo.FlatDist(th.pos, me);
                 if (d < th.range) continue; // already inside: committed, defend and press on
@@ -76,13 +79,27 @@ namespace AIPilotTuning
             if (bestD > reach) return false; // keep running in until it is in our reach
             Vector3 aimTh = thp; aimTh.y = Geo.Ground(thp) + Mathf.Max(ac.radarAlt, 180f);
             bool los = Geo.Los(me + Vector3.up * 2f, thp + Vector3.up * 3f);
-            Vector3 dest = me + Geo.Flat(thp - me).normalized * 3000f;
-            dest.y = Geo.Ground(dest) + (los ? Mathf.Max(ac.radarAlt, 150f) : 450f); // pop-up for line of sight
+            // 0.8.72: the pop-up height is the lowest that sees the target from here (up to 2.5 km above ground);
+            // without line of sight, do not close inside its reach + 1.5 km: run side-on at that height instead
+            float popH = 180f;
+            if (!los)
+            {
+                popH = 2500f;
+                foreach (float hh in new[] { 450f, 700f, 1000f, 1400f, 1900f, 2500f })
+                {
+                    Vector3 eye = me; eye.y = Geo.Ground(me) + hh;
+                    if (Geo.Los(eye, thp + Vector3.up * 3f)) { popH = hh; break; }
+                }
+            }
+            Vector3 dir = Geo.Flat(thp - me).normalized;
+            if (!los && bestD < best.range + 1500f) dir = Vector3.Cross(Vector3.up, dir);
+            Vector3 dest = me + dir * 3000f;
+            dest.y = Geo.Ground(dest) + (los ? Mathf.Max(ac.radarAlt, 150f) : popH);
             F.destination(s) = dest.ToGlobalPosition();
-            F.followTerrain(s) = true;
-            F.targetHeight(s) = los ? 180f : 450f;
+            F.followTerrain(s) = los;
+            F.targetHeight(s) = los ? 180f : popH;
             float ang = Vector3.Angle(Geo.Flat(thp - me), Geo.Flat(ac.transform.forward));
-            if (now - pr.logT > 5f) { pr.logT = now; Plugin.Decision(ac, $"{tag}: {best.unit.unitName} covers the run-in ({bestD / 1000f:F1} km, its reach {best.range / 1000f:F1} km) -> {agm.WeaponInfo.weaponName} from outside it{(los ? "" : ", pop-up for line of sight")}"); }
+            if (now - pr.logT > 5f) { pr.logT = now; Plugin.Decision(ac, $"{tag}: {best.unit.unitName} covers the run-in ({bestD / 1000f:F1} km, its reach {best.range / 1000f:F1} km) -> {agm.WeaponInfo.weaponName} from outside it{(los ? "" : $", pop-up to {popH:F0} m for line of sight")}"); }
             // 0.8.61 a saturating salvo sized to the point defence around it, fired close together
             if (pr.salvoAt != best.unit)
             {
@@ -95,6 +112,9 @@ namespace AIPilotTuning
                 }
                 int ammo = 0; foreach (WeaponStation w in ac.weaponStations) if (w?.WeaponInfo == agm.WeaponInfo) ammo += w.Ammo;
                 int n = Mathf.Max(k + 2, 3);
+                // nuke aboard and gun air defence covering the bomb's path: every round of the standoff missile in one
+                // salvo (one tube-full is not enough against a gun that shoots missiles down)
+                if (nuke && best.gunAA) n = Mathf.Max(n, ammo);
                 if (ammo < n)
                 {
                     if (!nuke) return false;
@@ -138,6 +158,79 @@ namespace AIPilotTuning
         }
 
         private static float lobLog = -100f;
+        private static bool extending;
+        private static Vector3 extendFrom;
+        private static Aircraft extendWho;
+
+        /// 0.8.72: the GPO-N is a guided glide bomb: it flies to the locked unit itself (measured: ~55 m/s sink, ~300-350 m/s
+        /// forward, ~10 km of glide from 2300 m), so an offset aim point does not move the burst. With gun air defence
+        /// covering the target, the bomb is locked on a proxy instead: a known enemy unit or building within 0.75 x the
+        /// blast of the target, at least the gun's reach + 1.5 km from every known gun air defence and warship, with the
+        /// glide path from our side also outside that reach, and no friendly inside the blast. None: no release.
+        internal static Unit Proxy(Aircraft ac, Unit t, WeaponInfo wi, out string why)
+        {
+            why = null;
+            FactionHQ hq = ac.NetworkHQ;
+            float R = Nuke.Radius(wi);
+            Vector3 tp = t.transform.position, me = ac.transform.position;
+            var guns = new List<Threat>();
+            foreach (Threat th in Memory.Known(hq))
+                if (!th.fighter && th.unit != null && !th.unit.disabled && (th.gunAA || th.unit is Ship) && Geo.FlatDist(th.pos, tp) < R * 1.5f) guns.Add(th);
+            // a gun with a saturation salvo in the air still counts until it is confirmed dead (track lost or destroyed),
+            // or the salvo is within 3 s of it: Memory.Known leaves such units out
+            foreach (var kv in hq.trackingDatabase)
+            {
+                if (!kv.Value.TryGetUnit(out Unit g) || g == null || g.disabled || g.NetworkHQ == null || g.NetworkHQ == hq || g is Aircraft || g is Missile) continue;
+                if (!Memory.GunAA(g) || !Nuke.ExpectedDead(hq, g) || Nuke.ImpactIn(g) < 3f) continue;
+                Vector3 gp = kv.Value.lastKnownPosition.ToLocalPosition();
+                if (Geo.FlatDist(gp, tp) < R * 1.5f) guns.Add(new Threat { unit = g, gpos = kv.Value.lastKnownPosition, range = Mathf.Max(Memory.SurfaceRange(g), 2500f), gunAA = true });
+            }
+            if (guns.Count == 0) return t;
+            Unit best = null; float bestD = float.MaxValue;
+            foreach (Unit u in UnitRegistry.allUnits)
+            {
+                if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == hq || u is Missile || u is Aircraft) continue;
+                if (!hq.TryGetKnownPosition(u, out GlobalPosition gp)) continue;
+                Vector3 p = gp.ToLocalPosition();
+                float dt = Geo.FlatDist(p, tp);
+                if (dt > R * 0.75f) continue;
+                bool ok = true;
+                Vector3 back = Geo.Flat(me - p).normalized;
+                foreach (Threat g in guns)
+                {
+                    float reach = Mathf.Max(g.range, 2500f) + 1500f;
+                    // the burst point and the last 8 km of glide toward it from our side
+                    for (float k = 0f; k <= 8000f; k += 1000f)
+                        if (Geo.FlatDist(g.pos, p + back * k) < reach) { ok = false; break; }
+                    if (!ok) break;
+                }
+                if (!ok) continue;
+                foreach (Unit f in UnitRegistry.allUnits)
+                    if (f != null && !f.disabled && f.NetworkHQ == hq && f != ac && !(f is Missile) && Geo.FlatDist(f.transform.position, p) < R * 1.2f) { ok = false; break; }
+                if (!ok) continue;
+                if (dt < bestD) { bestD = dt; best = u; }
+            }
+            if (best == null) why = $"{guns.Count} gun air defence{(guns.Count > 1 ? "s" : "")} cover {t.unitName} and no known enemy unit within {R * 0.75f / 1000f:F1} km of it has a glide path clear of their reach";
+            return best;
+        }
+
+        private static float proxyLog = -100f;
+
+        /// 0.8.72: a standoff missile aboard that outranges the gun air defence by 1 km, with at least 3 rounds per gun.
+        internal static bool CanSuppressGuns(Aircraft ac, int guns, float gunRange)
+        {
+            int ammo = 0; float best = 0f;
+            foreach (WeaponStation ws in ac.weaponStations)
+            {
+                WeaponInfo wi = ws?.WeaponInfo;
+                if (wi == null || wi.nuclear || wi.gun || !wi.missile || wi.effectiveness.antiSurface <= 0f || ws.Ammo <= 0) continue;
+                if (wi.targetRequirements.maxRange * 0.9f < gunRange + 1000f) continue;
+                ammo += ws.Ammo; best = Mathf.Max(best, wi.targetRequirements.maxRange);
+            }
+            return ammo >= 3 * Mathf.Max(guns, 1);
+        }
+
+
 
         internal static Vector3 AimPoint(Aircraft ac, Unit t, WeaponInfo wi)
         {
@@ -154,7 +247,7 @@ namespace AIPilotTuning
                 if (o > off) { off = o; far = th; any = true; }
             }
             if (!any) return tp;
-            off = Mathf.Min(off, R * 0.6f);
+            off = Mathf.Min(off, R * 0.8f);
             Vector3 p = tp + Geo.Flat(me - tp).normalized * off;
             p.y = Geo.Ground(p);
             if (Time.timeSinceLevelLoad - lobLog > 10f)
@@ -168,7 +261,27 @@ namespace AIPilotTuning
 
         private static void FlyHigh(AIPilotCombatModes s, Aircraft ac, Unit t, WeaponInfo wi)
         {
-            Vector3 me = ac.transform.position, ap = AimPoint(ac, t, wi);
+            Unit lockOn = Proxy(ac, t, wi, out string pwhy);
+            if (lockOn == null)
+            {
+                if (Time.timeSinceLevelLoad - logT > 10f) { logT = Time.timeSinceLevelLoad; Plugin.Decision(ac, $"NUKE: holding, {pwhy}"); }
+                // 0.8.73: orbit the target 3.5 km outside the gun's reach (inside a standoff missile's reach, so the
+                // suppression salvo can still be fired from the hold), at the current height
+                Vector3 m0 = ac.transform.position, tp0 = t.transform.position, out0 = Geo.Flat(m0 - tp0).normalized;
+                float ring = 9000f;
+                foreach (Threat g in Memory.Known(ac.NetworkHQ)) if (g.gunAA && Geo.FlatDist(g.pos, tp0) < 8000f) ring = Mathf.Max(ring, Geo.FlatDist(g.pos, tp0) + Mathf.Max(g.range, 2500f) + 3500f);
+                Vector3 hold = tp0 + Quaternion.Euler(0f, 35f, 0f) * out0 * ring;
+                hold.y = Geo.Ground(hold) + Mathf.Max(ac.radarAlt, 1500f);
+                F.followTerrain(s) = false;
+                F.destination(s) = hold.ToGlobalPosition();
+                return;
+            }
+            if (lockOn != t && Time.timeSinceLevelLoad - proxyLog > 10f)
+            {
+                proxyLog = Time.timeSinceLevelLoad;
+                Plugin.Decision(ac, $"NUKE PROXY: lock the glide bomb on {lockOn.unitName} {Geo.FlatDist(lockOn.transform.position, t.transform.position) / 1000f:F1} km from {t.unitName}: its glide path stays outside gun air defence reach, {t.unitName} inside the {Nuke.Radius(wi) / 1000f:F1} km blast");
+            }
+            Vector3 me = ac.transform.position, ap = lockOn.transform.position;
             float v = Mathf.Max(ac.speed, 150f), d = Geo.FlatDist(ap, me);
             float h = RequiredAlt(wi, Mathf.Max(v, 200f));
             float now = Time.timeSinceLevelLoad;
@@ -178,18 +291,37 @@ namespace AIPilotTuning
                 return;
             }
             Vector3 dest = ap; dest.y = Geo.Ground(ap) + h + 300f;
+            // 0.8.72: the release is made v x fall x 0.8 short of the aim point. Inside that distance without the height
+            // or the line-up, the bomb cannot be released on this pass: extend back out along the approach line to a
+            // point a full release distance plus 5 km out and come round at height, instead of circling the aim point.
+            if (extendWho != ac) { extendWho = ac; extending = false; }
+            // glide: ~55 m/s sink at ~0.9 x release speed; release at 0.75 of the glide reach
+            float relDist = Mathf.Max(h - Bomb.Fuse(wi), 300f) / 55f * v * 0.9f * 0.75f;
+            Vector3 velNow = ac.rb != null ? ac.rb.linearVelocity : ac.transform.forward * v;
+            float angNow = Vector3.Angle(Geo.Flat(ap - me), Geo.Flat(velNow));
+            if (!extending && d < relDist - v * 0.8f && (ac.radarAlt < h || angNow > 10f))
+            {
+                extending = true; extendFrom = Geo.Flat(me - ap).sqrMagnitude > 1f ? Geo.Flat(me - ap).normalized : -Geo.Flat(velNow).normalized;
+                Plugin.Decision(ac, $"NUKE HIGH: inside the release distance ({d / 1000f:F1} of {relDist / 1000f:F1} km) at {ac.radarAlt:F0} m of {h:F0} m, {angNow:F0} deg off -> extend out to {(relDist + 5000f) / 1000f:F1} km and come round at height");
+            }
+            if (extending)
+            {
+                if (d > relDist + 5000f && ac.radarAlt >= h * 0.9f) { extending = false; Plugin.Decision(ac, $"NUKE HIGH: {d / 1000f:F1} km out at {ac.radarAlt:F0} m -> turning in for the release"); }
+                else { dest = ap + extendFrom * (relDist + 7000f); dest.y = Geo.Ground(dest) + h + 300f; }
+            }
             F.followTerrain(s) = false;
             F.targetHeight(s) = h + 300f;
             F.aimEffort(s) = 1f;
             F.destination(s) = dest.ToGlobalPosition();
             Vector3 vel = ac.rb != null ? ac.rb.linearVelocity : ac.transform.forward * v;
             float ang = Vector3.Angle(Geo.Flat(ap - me), Geo.Flat(vel));
-            float tf = Mathf.Sqrt(2f * Mathf.Max(ac.radarAlt - Bomb.Fuse(wi), 0f) / 9.81f);
+
             if (now - logT > 3f) { logT = now; Plugin.Decision(ac, $"NUKE HIGH: {d / 1000f:F1} km to the aim point, {ang:F0} deg off, {ac.radarAlt:F0} m (release from {h:F0} m), {v * 3.6f:F0} km/h, full power"); }
-            if (ac.radarAlt >= h && ang < 10f && Mathf.Abs(d - v * tf * 0.8f) < v * 0.8f)
+            float reach = Mathf.Max(ac.radarAlt - Bomb.Fuse(wi), 0f) / 55f * v * 0.9f;
+            if (ac.radarAlt >= h && ang < 10f && d < reach * 0.8f && d > reach * 0.4f)
             {
                 var tl = ac.weaponManager.GetTargetList();
-                tl.Clear(); tl.Add(t); ac.weaponManager.TargetListChanged();
+                tl.Clear(); tl.Add(lockOn); ac.weaponManager.TargetListChanged();
                 F.pilot(s).Fire();
                 F.lastFiredTime(s) = now;
             }
@@ -388,6 +520,69 @@ namespace AIPilotTuning
                 Plugin.Decision(ac, $"BOMB INFRA: {u.unitName} is in a cluster of {bld} buildings{(airfield ? " on an airfield" : "")}, {sams} missile air defence within 8 km, {ammo} x {agm.WeaponInfo.weaponName} can saturate it -> x{Tune.BombInfraBonus.Value:F1}");
             }
             return Tune.BombInfraBonus.Value;
+        }
+    }
+}
+
+namespace AIPilotTuning
+{
+    /// 0.8.73: a high release (no-chute nuclear bomb) climbs to the release height on the way in, at any distance,
+    /// instead of following the terrain until the bomb run starts; the bomb run starts at the glide release distance
+    /// plus the distance the climb still needs (25 m/s), plus 6 km, so it is level at height when it reaches the window.
+    [HarmonyLib.HarmonyPatch(typeof(AIPilotCombatModes), "FlyToTarget")]
+    internal static class AIPilotCombatModes_FlyToTarget_NukeClimb
+    {
+        private static float logT = -100f;
+
+        private static void Postfix(AIPilotCombatModes __instance, bool checkMode)
+        {
+            try
+            {
+                if (!checkMode || !NukeRun.Owns(__instance, out Aircraft ac, out Unit t, out WeaponInfo wi)) return;
+                if (Bomb.ChuteAlt(wi) > 0f || F.Mode(__instance) != F.FlyingToTarget) return;
+                float v = Mathf.Max(ac.speed, 200f);
+                float h = NukeRun.RequiredAlt(wi, v);
+                if (h < 0f) return;
+                float d = Geo.FlatDist(t.transform.position, ac.transform.position);
+                F.followTerrain(__instance) = false;
+                F.targetHeight(__instance) = h + 300f;
+                F.controlInputs(__instance).throttle = 1f;
+                float rel = Mathf.Max(h - Bomb.Fuse(wi), 300f) / 55f * v * 0.9f * 0.75f;
+                float climb = Mathf.Max(h - ac.radarAlt, 0f) / 25f * v;
+                if (Time.timeSinceLevelLoad - logT > 10f)
+                {
+                    logT = Time.timeSinceLevelLoad;
+                    Plugin.Decision(ac, $"NUKE CLIMB: {d / 1000f:F1} km from {t.unitName}, {ac.radarAlt:F0} m of {h:F0} m release height -> climbing on the way in, bomb run from {(rel + climb + 6000f) / 1000f:F1} km");
+                }
+                if (d < rel + climb + 6000f) F.SetMode(__instance, F.Bombing);
+            }
+            catch (System.Exception e) { Plugin.Warn("nuke climb", e); }
+        }
+    }
+}
+
+namespace AIPilotTuning
+{
+    /// 0.8.73: a nuke sortie with a high-release bomb and no target yet holds the release height instead of following
+    /// the terrain, so the climb is already done when a target is chosen.
+    [HarmonyLib.HarmonyPatch(typeof(AIPilotCombatModes), "NoTarget")]
+    internal static class AIPilotCombatModes_NoTarget_NukeHeight
+    {
+        private static void Postfix(AIPilotCombatModes __instance, bool enterMode, bool checkMode)
+        {
+            try
+            {
+                if (enterMode || !checkMode) return;
+                Aircraft ac = F.aircraft(__instance);
+                if (ac == null || !Tune.NukeOn.Value || !Plugin.Active(ac) || !Nuke.Sortie(ac) || !Nuke.Store(ac, out WeaponStation ns)) return;
+                WeaponInfo wi = ns.WeaponInfo;
+                if (wi == null || !wi.bomb || Bomb.ChuteAlt(wi) > 0f) return;
+                float h = NukeRun.RequiredAlt(wi, Mathf.Max(ac.speed, 200f));
+                if (h < 0f) return;
+                F.followTerrain(__instance) = false;
+                F.targetHeight(__instance) = h + 300f;
+            }
+            catch (System.Exception e) { Plugin.Warn("nuke height", e); }
         }
     }
 }

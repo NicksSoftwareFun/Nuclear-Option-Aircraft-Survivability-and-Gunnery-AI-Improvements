@@ -15,7 +15,7 @@ namespace AIPilotTuning
     {
         public const string Guid = "nick.nuclearoption.aipilottuning";
         public const string Name = "Aircraft Survivability and Gunnery AI Improvements";
-        public const string Version = "0.8.70";
+        public const string Version = "0.9.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -48,7 +48,7 @@ namespace AIPilotTuning
             Window.Bind(Config);
             logFile = Path.Combine(Paths.BepInExRootPath, "AIPilotTuning.log");
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
-            Write($"===== {Name} {Version} loaded (improved AI pilots {(Enabled.Value ? "ON" : "OFF")}) =====");
+            Write($"===== {Name} {Version} (dll md5 {BuildMd5()}) loaded (improved AI pilots {(Enabled.Value ? "ON" : "OFF")}) =====");
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
         }
 
@@ -65,7 +65,7 @@ namespace AIPilotTuning
             new Harmony(Guid).UnpatchSelf();
         }
 
-        private void Update() { Window.Update(); Gunner.Update(); }
+        private void Update() { Window.Update(); Gunner.Update(); Timing.Update(); }
 
         private void OnGUI() => Window.Draw();
 
@@ -111,6 +111,17 @@ namespace AIPilotTuning
         internal static void Warn(string where, Exception e)
         {
             Log?.LogWarning($"{where}: {e.GetType().Name}: {e.Message}");
+        }
+
+        private static string BuildMd5()
+        {
+            try
+            {
+                using (var md5 = System.Security.Cryptography.MD5.Create())
+                using (var f = System.IO.File.OpenRead(typeof(Plugin).Assembly.Location))
+                    return BitConverter.ToString(md5.ComputeHash(f)).Replace("-", "").ToLowerInvariant().Substring(0, 8);
+            }
+            catch { return "?"; }
         }
     }
 

@@ -5,7 +5,8 @@ BepInEx 5 plugin for Nuclear Option 0.35.2. AI pilots plan attacks around
 known air defences, defend against missiles properly, lead their gun shots,
 use standoff and laser weapons sensibly, stay to fight enemy aircraft
 when they still have air-to-air missiles, employ nuclear weapons only on
-targets worth them, and give crewed helicopter turrets their own gunner. No cheating: only tracks their own
+targets worth them, give crewed helicopter turrets their own gunner, and land helicopter-borne
+vehicles at terrain-masked landing zones, including pinnacle landings on slopes. No cheating: only tracks their own
 side has and their own radar-warning bearings are used. Host only.
 
 Install
