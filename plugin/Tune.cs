@@ -12,7 +12,11 @@ namespace AIPilotTuning
         internal static ConfigEntry<string> WaterLightTypes, PinnaclePoint;
         internal static ConfigEntry<bool> LandVehicles, PinnacleTest, RampReverse;
         internal static ConfigEntry<float> PinnacleMinSlope, PinnacleMaxSlope, HeavyCargoT, HeavyBrakeDecel, HeavyBrakeAgl, HeavyHoverKt, HeavyExtraAgl, HeavyCommitM;
-        internal static ConfigEntry<bool> ApproachTrace, AFV6Datalink, PitchSmoothing, PitchTrace;
+        internal static ConfigEntry<bool> DetourOn, PushByClass, DetectLog, OppAamOn, LaserDefenceOn;
+        internal static ConfigEntry<float> OppAamPerPass, OppAamPassS, OppAamTurnDeg, OppAamSpacing, IrAnyAspectHigh, IrAnyAspectMid, IrRearFracHigh, IrRearFracMid;
+        internal static ConfigEntry<float> PushMaxRangeKm, LaserMaxKm, LaserMinCharge, LaserResumeCharge;
+        internal static ConfigEntry<float> DetourMaxKm, DetourRatio;
+        internal static ConfigEntry<bool> ApproachTrace, AFV6Datalink, PitchSmoothing, PitchTrace, HeloRocketsLevel, TrackLog;
         internal static ConfigEntry<int> AirdropAfterFails;
         internal static ConfigEntry<float> LandMinEnemyKm, LandMaskMargin, DropAltitude, BombInfraBonus, NukeSkillBonus, NukeInterceptPenalty, NukeValueFactor, NukeFriendlyMargin, NukeEscapeFactor, BaseDefencePriority, BaseDepartHeight, HeloMaxWaterCrossKm, WaterCostPerKm, WaterFastJetFactor, LayerRingPenalty, SamFirstMinMissiles, EscortShareKm, EscortHoldS, EscortDangerGroundKm,
             EscortDangerAirKm, IrRearKmHigh, IrSnapKmHigh, IrRearKmMid, IrSnapKmMid, IrRearAspect, BankCapLow, BankCapSinking, EcmReserve;
@@ -39,6 +43,8 @@ namespace AIPilotTuning
             HeavyCommitM = c.Bind("Logistics", "HeavyCommitM", 900f, "Tilt-wing heavy approach: distance before the landing point where braking starts (m). The normal approach commits at 1950.");
             AFV6Datalink = c.Bind("Ground", "AFV6Datalink", true, "AFV6 AT: its AGM-48 launcher takes targets from the data link (anything the side knows inside its firing cone and range), no line of sight needed.");
             AirdropAfterFails = c.Bind("Logistics", "AirdropAfterFails", 2, "Air Assault: after this many failed landing attempts the next landing point is flown as an airdrop pass (0 = always airdrop, for testing).");
+            HeloRocketsLevel = c.Bind("Logistics", "HeloRocketsLevel", true, "Helicopter AI fires rockets (unguided and laser) only with the nose level or up, so they never fire down into the terrain.");
+            TrackLog = c.Bind("Logistics", "TrackLog", false, "Audit logging: one TRACK line every 10 s per AI aircraft (mode, state, target, goal, weapons, fuel, water).");
             PitchSmoothing = c.Bind("Logistics", "PitchSmoothing", true, "Tilt-wing and helicopter AI: smooth out the stock autopilot's pitch oscillation (terrain-warning push applied once, warning fades instead of snapping off, tilt-wing waypoint smoothed, hold height changes smoothly).");
             PitchTrace = c.Bind("Logistics", "PitchTrace", false, "Test only: log each tilt-wing / helicopter aircraft's pitch swings once a minute (stock aircraft too).");
             ApproachTrace = c.Bind("Logistics", "ApproachTrace", false, "Test only: log height, speed and climb once a second on Air Assault approaches.");
@@ -65,6 +71,12 @@ namespace AIPilotTuning
             WaterFastJetFactor = c.Bind("Water", "FastJetFactor", 0.25f, "Share of the water cost for aircraft that are not helicopters or light attack types.");
             WaterLightTypes = c.Bind("Water", "LightTypes", "Cricket,UL-2,Compass", "Fixed-wing types (name contains) that pay the full water cost, like helicopters.");
             SeaNoTargetGuard = c.Bind("Helo", "LandNotSea", true, "Helicopters: no aimless no-target flights out over open water (back to base instead), and ships far out at sea that outrange us are left to the anti-ship aircraft.");
+            DetectLog = c.Bind("Logistics", "DetectLog", !Plugin.ReleaseBuild, "Audit logging: a DETECT line when a side first knows an enemy unit, with the nearest friendly unit as the likely spotter and whether it was on armed recon; LOST and per-aircraft SUMMARY lines.");
+            PushByClass = c.Bind("Detour", "PushByClass", false, "Also push with single-propeller light attackers (Cricket, UL-2) while they still carry stand-off weapons (the 0.9.6 rule).");
+            PushMaxRangeKm = c.Bind("Detour", "PushMaxRangeKm", 8f, "An aircraft pushes once every air-to-ground weapon it has left reaches no further than this (rockets, gun pods, guns).");
+            DetourOn = c.Bind("Detour", "Enabled", true, "Light attackers (Cricket, Cavalier, UL-2) take a riskier terrain-masked approach from our side instead of a long detour around SAM rings, and attack targets of opportunity on the way.");
+            DetourMaxKm = c.Bind("Detour", "MaxKm", 8f, "A release point farther than this (km) counts as a detour when it is also more than Ratio x the direct distance to the target. Set for a 175 m/s aircraft (Cricket); scaled by top speed (x0.5 to x2.5).");
+            DetourRatio = c.Bind("Detour", "Ratio", 1.6f, "Flight to the release point divided by direct distance to the target above which it counts as a detour.");
             LayerOn = c.Bind("Layer", "Enabled", true, "Peel the onion: targets behind other known threat rings score lower, the outer layer goes first.");
             LayerRingPenalty = c.Bind("Layer", "RingPenalty", 1.5f, "Score divided by (1 + RingPenalty x threat rings crossed on the way to the release point).");
             SamFirstOn = c.Bind("SamFirst", "Enabled", true, "Hunt a radar SAM that covers our targets before the targets.");
@@ -81,6 +93,19 @@ namespace AIPilotTuning
             IrRearKmMid = c.Bind("IR", "RearKmSkillHalf", 6f, "Skill 0.5-1: rear-quarter range.");
             IrSnapKmMid = c.Bind("IR", "SnapKmSkillHalf", 3f, "Skill 0.5-1: snap-shot range.");
             IrRearAspect = c.Bind("IR", "RearAspectDeg", 120f, "Aspect (deg, 180 = on its tail) that counts as the rear quarter.");
+            IrAnyAspectHigh = c.Bind("IR097", "AnyAspectFracSkill1", 0.6f, "Skill 1+: IR shot from any aspect inside this fraction of the missile's rated range.");
+            IrAnyAspectMid = c.Bind("IR097", "AnyAspectFracSkillHalf", 0.45f, "Skill 0.5-1: same.");
+            IrRearFracHigh = c.Bind("IR097", "RearFracSkill1", 1f, "Skill 1+: rear-quarter IR shot inside this fraction of rated range.");
+            IrRearFracMid = c.Bind("IR097", "RearFracSkillHalf", 0.85f, "Skill 0.5-1: same.");
+            LaserDefenceOn = c.Bind("LaserDefence", "Enabled", true, "Aircraft lasers (Medusa, Mercator, P220 Primrose, Wild Vepr) are run by their own crew like a crewed turret: missiles aimed at us first, then missiles aimed at friendly aircraft in reach, then other targets in reach. The pilot never selects or steers for the laser.");
+            LaserMaxKm = c.Bind("LaserDefence", "MaxKm", 10f, "The laser crew engages only inside this range (km), or the weapon's own range if shorter.");
+            LaserMinCharge = c.Bind("LaserDefence", "MinCharge", 0.5f, "The laser holds fire when the capacitor charge falls under this fraction, so ECM keeps the rest.");
+            LaserResumeCharge = c.Bind("LaserDefence", "ResumeCharge", 0.6f, "After holding fire, the laser resumes once the charge is back to this fraction.");
+            OppAamOn = c.Bind("OpportunityAAM", "Enabled", true, "Any aircraft carrying AAMs shoots enemy aircraft and helicopters its side tracks when they are inside the launch envelope, whatever it is doing (egress, reposition, strike run, RTB). Replaces SelfDefence.");
+            OppAamPerPass = c.Bind("OpportunityAAM", "MissilesPerTargetPerPass", 2f, "At most this many opportunistic AAMs at one target per pass.");
+            OppAamPassS = c.Bind("OpportunityAAM", "PassSeconds", 45f, "A pass on one target lasts this long.");
+            OppAamTurnDeg = c.Bind("OpportunityAAM", "MaxTurnDeg", 60f, "Fixed-wing aircraft turn up to this far off the current heading (6 s at most) to bring a target into the launch cone.");
+            OppAamSpacing = c.Bind("OpportunityAAM", "SpacingSeconds", 3f, "Seconds between opportunistic AAM shots.");
             BankCapLow = c.Bind("Bank", "LowCapDeg", 60f, "Bank limit in low plugin turns.");
             BankCapSinking = c.Bind("Bank", "SinkingCapDeg", 45f, "Bank limit in low plugin turns while sinking.");
             EcmHoldOn = c.Bind("Ecm", "HoldThroughNotch", true, "Keep ECM on through the notch against an active radar missile.");

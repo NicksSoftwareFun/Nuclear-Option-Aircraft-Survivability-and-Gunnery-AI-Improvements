@@ -22,7 +22,7 @@ namespace AIPilotTuning
 
         internal static void Bind(ConfigFile cfg)
         {
-            Show = cfg.Bind("Window", "ShowLogWindow", true, "Show the AI log window for the aircraft you are spectating.");
+            Show = cfg.Bind("Window", "ShowLogWindow", !Plugin.ReleaseBuild, "Show the AI log window for the aircraft you are spectating.");
             Key = cfg.Bind("Window", "ToggleKey", new KeyboardShortcut(KeyCode.F8), "Key that shows or hides the AI log window.");
             Lines = cfg.Bind("Window", "Lines", 40, "Decision lines kept per aircraft.");
         }

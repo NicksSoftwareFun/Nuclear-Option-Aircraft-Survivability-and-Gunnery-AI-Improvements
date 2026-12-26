@@ -33,7 +33,7 @@ namespace AIPilotTuning
             foreach (WeaponStation ws in ac.weaponStations)
             {
                 WeaponInfo wi = ws?.WeaponInfo;
-                if (wi == null || !wi.missile || ws.Ammo <= 0 || wi.effectiveness.antiAir < 0.5f) continue;
+                if (ws.Ammo <= 0 || !OppAam.IsAam(wi)) continue;   // 0.9.7: AGMs and rockets carry antiAir 0.5 too
                 if (wi.targetRequirements.maxRange > reach) { reach = wi.targetRequirements.maxRange; aam = ws; }
             }
             if (aam == null) return false;
@@ -60,7 +60,7 @@ namespace AIPilotTuning
         {
             int n = 0;
             foreach (WeaponStation ws in ac.weaponStations)
-                if (ws?.WeaponInfo != null && ws.WeaponInfo.missile && ws.WeaponInfo.effectiveness.antiAir >= 0.5f) n += ws.Ammo;
+                if (ws != null && OppAam.IsAam(ws.WeaponInfo)) n += ws.Ammo;
             return n;
         }
 
@@ -93,25 +93,14 @@ namespace AIPilotTuning
         private static bool HasAam(Unit u)
         {
             foreach (WeaponStation ws in u.weaponStations)
-                if (ws?.WeaponInfo != null && ws.WeaponInfo.missile && ws.WeaponInfo.effectiveness.antiAir > 0f && ws.Ammo > 0) return true;
+                if (ws != null && ws.Ammo > 0 && OppAam.IsAam(ws.WeaponInfo)) return true;
             return false;
         }
 
         /// Range we shoot an aircraft from: full range head-on and closing, much less against a target flying away.
-        internal float AirShotRange(WeaponInfo wi, Unit t, Vector3 tp, float k)
-        {
-            float max = wi.targetRequirements.maxRange;
-            if (k >= 1f) return max;
-            float aspect = 0.5f;
-            // target motion only while our side actually sees it (the stock AI leads its shots the same way)
-            if (t.rb != null && HQ.IsTargetPositionAccurate(t, 100f))
-            {
-                Vector3 tv = t.rb.linearVelocity;
-                Vector3 los = (tp - Me).normalized;
-                aspect = Mathf.Clamp01((Vector3.Dot(-tv, los) / Mathf.Max(tv.magnitude, 1f) + 1f) * 0.5f);
-            }
-            return max * Mathf.Lerp(k * 0.65f, k, aspect);
-        }
+        // target motion only while our side actually sees it (the stock AI leads its shots the same way); shared with
+        // the 0.9.7 opportunistic shots in Opportunity.cs
+        internal float AirShotRange(WeaponInfo wi, Unit t, Vector3 tp, float k) => OppAam.ShotRange(ac, wi, t, tp, k);
 
         // 0.8.42 ("a rear aspect shot with an MMR-S3 within 3 km is the best way to secure a kill; IR missiles
         // aren't that great given flare performance"). Game code, IRSeeker.OnTargetFlare: a flare breaks the lock when the
@@ -120,18 +109,9 @@ namespace AIPilotTuning
         // flares seduce a head-on or long IR shot far more easily. 0.8.39 data: MMR-S3 head-on 10-17 km 0/9, rear 4-7 km 1/5.
         // Skill >= 1: IR only from the rear quarter (aspect >= 120) inside 4 km, or a snap shot inside 2 km.
         // Skill 0.5-1: rear quarter inside 6 km or anything inside 3 km. Below 0.5: stock (fires at max range).
-        private string IrShotBlock(WeaponInfo wi, Unit t, Vector3 tp, float d)
-        {
-            if (!Tune.IrDiscipline.Value || wi == null || !Memory.IsIR(wi) || !(t is Aircraft) || ac.skill < 0.5f - 1e-4f) return null;
-            float aspect = 90f;
-            if (t.rb != null && t.rb.linearVelocity.sqrMagnitude > 100f)
-                aspect = Vector3.Angle(Geo.Flat(t.rb.linearVelocity), Geo.Flat(Me - tp)); // 0 = its nose on us, 180 = we sit on its tail
-            bool high = ac.skill >= 1f - 1e-4f;
-            float rear = (high ? Tune.IrRearKmHigh.Value : Tune.IrRearKmMid.Value) * 1000f, snap = (high ? Tune.IrSnapKmHigh.Value : Tune.IrSnapKmMid.Value) * 1000f;
-            if (d <= snap) return null;
-            if (aspect >= Tune.IrRearAspect.Value && d <= rear) return null;
-            return $"{wi.weaponName} at {d / 1000f:F1} km, aspect {aspect:F0} deg: IR only from the rear quarter inside {rear / 1000f:F0} km or inside {snap / 1000f:F0} km (flares)";
-        }
+        // 0.9.7: the rule now scales with the missile's rated range :
+        // any aspect inside 60% of rated range at skill 1, rear quarter beyond that. See OppAam.IrBlock.
+        private string IrShotBlock(WeaponInfo wi, Unit t, Vector3 tp, float d) => OppAam.IrBlock(ac, wi, t, tp, d);
 
         /// Called before the stock missile shot. False holds fire this frame.
         internal bool AirShotAllowed()
@@ -201,6 +181,7 @@ namespace AIPilotTuning
         // ------------------------------------------------------------------ self-defence shots
         private void SelfDefence()
         {
+            if (Tune.OppAamOn.Value) return;   // 0.9.7: replaced by OpportunityAam (any enemy aircraft, any mode)
             if (!node.selfDefence || (salvoLeft > 0 || mixLeft > 0) || Now - lastSelfDefence < 6f) return;
             Unit cur = F.currentTarget(s);
             if (cur != null && Airborne(cur)) return; // already fighting in the air: stock + shot discipline handle it
@@ -208,7 +189,7 @@ namespace AIPilotTuning
             foreach (WeaponStation ws in ac.weaponStations)
             {
                 WeaponInfo wi = ws?.WeaponInfo;
-                if (wi == null || ws.Ammo <= 0 || !wi.missile || wi.effectiveness.antiAir < 0.3f || !ws.Ready()) continue;
+                if (ws.Ammo <= 0 || !OppAam.IsAam(wi) || !ws.Ready()) continue;
                 if (aam == null || wi.targetRequirements.maxRange > aam.WeaponInfo.targetRequirements.maxRange) aam = ws;
             }
             if (aam == null) return;

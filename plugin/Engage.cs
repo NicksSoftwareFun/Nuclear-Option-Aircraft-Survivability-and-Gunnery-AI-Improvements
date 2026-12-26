@@ -79,7 +79,7 @@ namespace AIPilotTuning
                     foreach (WeaponStation ws in em.weaponStations)
                     {
                         WeaponInfo wi = ws?.WeaponInfo;
-                        if (wi != null && wi.missile && ws.Ammo > 0 && wi.effectiveness.antiAir >= 0.3f && !wi.jammer) return true;
+                        if (ws.Ammo > 0 && OppAam.IsAam(wi) && !wi.jammer) return true;
                     }
                     return false;
                 }
@@ -142,13 +142,14 @@ namespace AIPilotTuning
             float maxR = 0f;
             foreach (WeaponStation w in ac.weaponStations)
                 if (Usable(w) && !w.WeaponInfo.bomb && !w.WeaponInfo.glideBomb && !w.WeaponInfo.laserGuided) maxR = Mathf.Max(maxR, w.WeaponInfo.targetRequirements.maxRange);
-            if (maxR <= 0f) return;
+            if (maxR <= 0f) { LightOpportunity(); return; }
             WeaponStation best = null;
             Unit bu = null;
             float bs = 0f, bd = 0f, ba = 0f;
             int checks = 0;
             foreach (var kv in HQ.trackingDatabase)
             {
+                // aircraft are handled by OpportunityAam (Opportunity.cs, 0.9.7), which runs first in Fixed() for AAM carriers
                 if (!kv.Value.TryGetUnit(out Unit u) || u == null || u.disabled || u is Aircraft || u is Missile || u.NetworkHQ == null || u.NetworkHQ == HQ) continue;
                 if (Skipped(u) || !HQ.IsTargetPositionAccurate(u, 100f)) continue;
                 Vector3 tp = kv.Value.lastKnownPosition.ToLocalPosition();
@@ -170,7 +171,7 @@ namespace AIPilotTuning
                     if (opp > bs) { bs = opp; best = w; bu = u; bd = d; ba = ang; }
                 }
             }
-            if (best == null) return;
+            if (best == null) { LightOpportunity(); return; }
             string doing = evading ? "beaming a missile" : mode == TMode.Reposition ? "flying to the release point" : mode == TMode.Egress ? "egressing" : mode == TMode.Home ? "heading home" : "searching";
             Plugin.Decision(ac, $"TARGET OF OPPORTUNITY: {bu.unitName} {bd / 1000f:F1} km, {ba:F0} deg off the nose, already in {best.WeaponInfo.weaponName} parameters while {doing} -> fire, no turn, carry on");
             TMode keep = mode;
@@ -178,6 +179,108 @@ namespace AIPilotTuning
             egressAfterSalvo = false;
             oppSalvo = true;
             if (keep != TMode.None) F.allowTargetAssessment(s) = false;
+        }
+
+        /// Light attackers on a push (on the way to a release point): eagerly attack targets on the way, to either side,
+        /// not only inside the no-turn shot cone . Short-range SAMs, AAA and vehicles (convoys) count;
+        /// long-range radar SAMs (reach over 8 km) are left for the planner. The release point for the side attack must be
+        /// hidden by terrain from every known SAM other than the target itself and outside other gun air defence, so the
+        /// push stays out of the long-range SAM's sight. Checked every 4 s, a switch at most every 20 s.
+        // 0.9.7 (suite 23, first run): no PUSH TARGET at all. This ran only in Reposition, and only from OpportunityScan,
+        // which returns early unless the aircraft is repositioning, egressing, heading home or searching. The pushing
+        // Cricket and Brawler spent the run in Recon (armed reconnaissance toward the site) and in stock attack runs, so
+        // the check never ran. (The side groups were also hardly seen: one truck of the east group, at 1.8 km.)
+        // Now it runs from Fixed() in Reposition, Recon, Seek and stock flying-to-target / no-target, and every rejected
+        // candidate logs why, once per candidate per 20 s.
+        private float lightScanAt = -100f;
+        private readonly Dictionary<Unit, float> pushRejectLog = new Dictionary<Unit, float>();
+        private void PushReject(Unit u, string why)
+        {
+            // 1.0: once per target per sortie (test6 Escalation: 154 skip lines in 5 min, mostly MBTs with no usable weapon)
+            if (pushRejectLog.ContainsKey(u)) return;
+            pushRejectLog[u] = Now;
+            Plugin.Decision(ac, $"PUSH TARGET skipped: {u.unitName} ({why})");
+        }
+        /// 1.0 (suites 25/26 on test3: a pushing Brawler and Cricket took the AFV8 from a release point the
+        /// Exposure check called hidden, then died to the Linebreaker 5 km away). Exposure needs terrain line of sight
+        /// from the SAM to the release point at release height; the pop-up climbs higher and the approach passes closer.
+        /// So any other known missile SAM whose reach (+20%) covers the release point, or the midpoint of the way there,
+        /// rules the candidate out whatever the terrain says.
+        private string PushCoveredBy(Vector3 p, Unit target)
+        {
+            Vector3 mid = (p + Me) * 0.5f;
+            foreach (Threat t in Threats)
+            {
+                if (t.fighter || t.gunAA || t.unit == null || t.unit == target) continue;
+                float r = t.range * 1.2f;
+                if (Geo.FlatDist(t.pos, p) < r || Geo.FlatDist(t.pos, mid) < t.range) return t.unit.unitName;
+            }
+            return null;
+        }
+
+        /// Strike planner candidate rejected (1.0), once per unit per 20 s.
+        private readonly Dictionary<Unit, float> planRejectLog = new Dictionary<Unit, float>();
+        private void PlanReject(Unit u, string why)
+        {
+            if (planRejectLog.TryGetValue(u, out float t) && Now - t < 20f) return;
+            planRejectLog[u] = Now;
+            Plugin.Decision(ac, $"PLAN skipped: {u.unitName} ({why})");
+        }
+
+        private void LightOpportunity()
+        {
+            if (!Light || Now - lightOppAt < 20f || Now - lightScanAt < 4f || HQ == null) return;
+            if (salvoLeft > 0 || mixLeft > 0 || laserState != 0) return;
+            int sm = F.Mode(s);
+            bool stockFree = mode == TMode.None && (sm == F.FlyingToTarget || sm == F.NoTarget) && F.Evade(s) == F.EvadeNone;
+            if (!(mode == TMode.Reposition || mode == TMode.Recon || mode == TMode.Seek || stockFree)) return;
+            lightScanAt = Now;
+            Unit cur = F.currentTarget(s);
+            WeaponStation best = null; Unit bu = null; float bs = 0f, bd = 0f, bang = 0f;
+            int checks = 0;
+            foreach (var kv in HQ.trackingDatabase)
+            {
+                if (!kv.Value.TryGetUnit(out Unit u) || u == null || u.disabled || u is Aircraft || u is Missile || u.NetworkHQ == null || u.NetworkHQ == HQ) continue;
+                if (u == planTarget || u == cur || Skipped(u) || !HQ.IsTargetPositionAccurate(u, 100f)) continue;
+                if (u is Building) continue;
+                bool sam = IsThreat(u);
+                if (sam && ThreatRange(u) > 8000f) continue;   // long-range radar SAMs stay with the planner
+                Vector3 tp = kv.Value.lastKnownPosition.ToLocalPosition();
+                float d = Geo.FlatDist(tp, Me);
+                if (d > 12000f) continue;
+                float ang = Vector3.Angle(Geo.Flat(tp - Me), Geo.Flat(ac.transform.forward));
+                if (ang > 110f) { PushReject(u, $"{ang:F0} deg off the nose, limit 110"); continue; }
+                if (++checks > 20) continue;
+                string why = "no usable short-range weapon for it";
+                foreach (WeaponStation w in ac.weaponStations)
+                {
+                    if (!Usable(w) || !SurfaceAttack(u, w.WeaponInfo) || w.WeaponInfo.armorTierEffectiveness < u.definition.armorTier) continue;
+                    if (Gravity(w.WeaponInfo)) continue;
+                    float R0 = w.WeaponInfo.targetRequirements.maxRange * (u.speed > 3f ? 0.65f : 0.85f);
+                    if (d > Mathf.Max(R0 + 6000f, R0 * 1.8f)) { why = $"{d / 1000f:F1} km, too far for {w.WeaponInfo.weaponName}"; continue; }
+                    Vector3 p = tp + Geo.Flat(Me - tp).normalized * Mathf.Min(R0, d);
+                    p.y = Geo.Ground(p) + MinAlt + 60f;
+                    int ex = Exposure(p, u);
+                    if (ex > 0) { why = $"release point seen by {ex} known SAM(s)"; continue; }
+                    if (GunCovered(p)) { why = "release point inside other gun air defence"; continue; }
+                    string cov = PushCoveredBy(p, u);
+                    if (cov != null) { why = $"release point covered by {cov}"; continue; }
+                    // a short-range SAM must be killable from outside its own reach
+                    if (sam && R0 < ThreatRange(u) * 1.02f) { why = $"its reach {ThreatRange(u) / 1000f:F1} km beats {w.WeaponInfo.weaponName} {R0 / 1000f:F1} km"; continue; }
+                    float opp = Opportunity(w, u);
+                    if (opp <= 0f) { why = $"{w.WeaponInfo.weaponName} not worth it"; continue; }
+                    // nearer and further forward first; SAMs that cover our push count double
+                    float sc = opp * Mathf.Max(u.definition.value, 0.1f) * (sam ? 2f : 1f) / (1f + d / 4000f) / (1f + ang / 90f);
+                    why = null;
+                    if (sc > bs) { bs = sc; best = w; bu = u; bd = d; bang = ang; }
+                }
+                if (why != null) PushReject(u, why);
+            }
+            if (best == null) return;
+            lightOppAt = Now;
+            Unit was = planTarget ?? cur;
+            Plugin.Decision(ac, $"PUSH TARGET: {bu.unitName} {bd / 1000f:F1} km, {bang:F0} deg off the nose, release point hidden from and outside other known SAMs, on the way to {(was != null ? was.unitName : "the release point")} (mode {(mode != TMode.None ? mode.ToString() : F.ModeName(sm))}) -> attack it with {best.WeaponInfo.weaponName}, re-plan after");
+            if (!StartAttack(bu, best)) Plugin.Decision(ac, $"PUSH TARGET: no direct run on {bu.unitName}, carry on");
         }
 
         // ------------------------------------------------------------------ laser guiding: use the time on station

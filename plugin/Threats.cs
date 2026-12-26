@@ -59,7 +59,7 @@ namespace AIPilotTuning
                 {
                     range = 0f;
                     foreach (WeaponStation ws in u.weaponStations)
-                        if (ws?.WeaponInfo != null && ws.WeaponInfo.missile && ws.WeaponInfo.effectiveness.antiAir > 0f)
+                        if (ws != null && OppAam.IsAam(ws.WeaponInfo))
                             range = Mathf.Max(range, ws.WeaponInfo.targetRequirements.maxRange * 0.6f);
                     if (range <= 0f) range = 3000f;
                 }
@@ -212,6 +212,8 @@ namespace AIPilotTuning
 
         /// Extra munitions needed to get through gun or laser point defence the faction knows is around a surface target:
         /// expected intercepts by every known channel during the munition's run through its reach, plus one.
+        internal static bool HasPointDefence(Unit u) => u != null && Channels(u).Count > 0;
+
         internal static int PointDefenceExtra(FactionHQ hq, Unit target, float munitionSpeed)
         {
             if (hq == null || target == null || target is Aircraft || target.radarAlt > 10f) return 0;
@@ -282,7 +284,7 @@ namespace AIPilotTuning
         internal static bool HasAirToAir(Aircraft ac)
         {
             foreach (WeaponStation ws in ac.weaponStations)
-                if (ws?.WeaponInfo != null && ws.WeaponInfo.missile && ws.Ammo > 0 && ws.WeaponInfo.effectiveness.antiAir >= 0.5f) return true;
+                if (ws != null && ws.Ammo > 0 && OppAam.IsAam(ws.WeaponInfo)) return true;
             return false;
         }
     }
@@ -436,6 +438,8 @@ namespace AIPilotTuning
             if (!(analyzer is Aircraft ac) || !Plugin.Active(ac) || __result.opportunity <= 0f) return;
             // Eyeball Mk.II style scouts are launched blind on a bearing, never at a target
             if (Brain.IsScanner(weaponStation?.WeaponInfo)) { __result = new OpportunityThreat(0f, __result.threat); return; }
+            // 1.0: the laser belongs to its crew station (LaserDefence); the pilot never picks it or flies at its target
+            if (LaserDefence.CrewOwned(ac, weaponStation)) { __result = new OpportunityThreat(0f, __result.threat); return; }
             if (!trackingInfo.TryGetUnit(out Unit u) || u == null) return;
             if (Nuke.Gate(ac, weaponStation, u, ref __result)) return;
             float p = Memory.Priority(ac.NetworkHQ, u);

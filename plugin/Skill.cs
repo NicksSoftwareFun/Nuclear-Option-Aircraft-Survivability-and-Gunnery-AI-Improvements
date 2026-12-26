@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace AIPilotTuning
 {
-    /// Behaviour settings for one skill level. Values come from the tuned simulation nodes (nodes_v4):
+    /// Behaviour settings for one skill level. Values come from tuning runs:
     /// effective skill = unit skill x faction air skill multiplier; an aircraft uses the highest node at or below its skill.
     internal class Node
     {

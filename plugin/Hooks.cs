@@ -57,7 +57,7 @@ namespace AIPilotTuning
         {
             Aircraft ac = F.aircraft(__instance);
             if (ac == null || !Plugin.Active(ac)) return;
-            try { Brain.Get(__instance)?.EnergyGuard(); }
+            try { Brain b = Brain.Get(__instance); b?.OppSteer(); b?.EnergyGuard(); }
             catch (Exception e) { Plugin.Warn("energy guard", e); }
         }
     }
@@ -172,6 +172,7 @@ namespace AIPilotTuning
             {
                 if (!(__instance is Aircraft ac) || ac.Player != null) return;
                 if (!Plugin.IsHost) return;
+                OppAam.LogHome(ac, "shot down");
                 var c = credit(__instance);
                 string who = "unknown";
                 if (c != null && c.Count > 0)

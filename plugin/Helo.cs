@@ -39,7 +39,7 @@ namespace AIPilotTuning
 
     /// Attack helicopter tactics layered on the stock helicopter AI: threat-aware masked approach, unmask / fire /
     /// remask, convoy escort, holding near the objective instead of going home, quicker missile reaction, logging.
-    internal class HeloBrain
+    internal partial class HeloBrain
     {
         private static readonly ConditionalWeakTable<AIHeloCombatState, HeloBrain> table = new ConditionalWeakTable<AIHeloCombatState, HeloBrain>();
         private static readonly ConditionalWeakTable<Aircraft, HeloBrain> byAircraft = new ConditionalWeakTable<Aircraft, HeloBrain>();
@@ -169,6 +169,14 @@ namespace AIPilotTuning
         internal bool FightThrough()
         {
             if (node == null || H.Mode(s) == H.BreakOff || H.countermeasureType(s) != "IR" || !HasTarget(out Unit t, out _)) return false;
+            // Heartland v0.9.4 audit (Wild Vepr #2366): fought through four IR SAMs while the flares ran 72 % -> 0 %, then
+            // the next one killed it. Below 15 % flares (or none) the stock evasion takes over again.
+            float fl = FlarePacer.Left(ac);
+            if (fl >= 0f && fl < 0.15f)
+            {
+                if (Now - fightLog > 6f) { fightLog = Now; Plugin.Decision(ac, $"FLARES LOW ({fl * 100f:F0}%): no fighting through an IR missile -> evade"); }
+                return false;
+            }
             Missile m = H.reactingToMissiles(s);
             fightUntil = Now + 3f;
             if (Now - fightLog > 6f)
@@ -326,6 +334,94 @@ namespace AIPilotTuning
             if (Now - aimLog < 10f) return;
             aimLog = Now;
             Plugin.Decision(ac, $"UNMASKED with a view of {t.unitName} at {d / 1000f:F1} km, nose {H.targetAngle(s):F0} deg off -> stop, nose on, fire {w.weaponName}");
+        }
+
+        // Heartland v0.9.4 audit (Wild Vepr #2366): laser rockets (Lynchpin) had no release control on helicopters: the
+        // launch branch skipped laser weapons, so no count, no REMASK, and the stock UseMissiles fired one every 2.5 s
+        // while aligned until the mode changed. Laser rockets now go in a counted salvo sized like the fixed-wing one
+        // (attacks needed + point-defence extra, at most 8), the trigger stops while the salvo is guided, fire stops when
+        // the nose is more than 10 deg off, and the helicopter remasks once the last rocket should have arrived.
+        // saturation attacks may use up to the full load of rockets, not just six. When the target
+        // is covered by point defence the salvo is sized by the point-defence estimate with no cap other than the rockets
+        // aboard; without point defence the cap stays at 8.
+        private Unit lgT; private int lgFired, lgNeed; private bool lgSat; private Unit lgSatLogged; private float lgEndAt = -1f;
+        // a full-load saturation attack must go at the right unit in a cluster. Among enemy ground
+        // units within 1.5 km of the stock pick and inside rocket reach, take the best value per rocket needed (kill
+        // rockets plus the point-defence surplus at that unit). Units that shoot down munitions count double, because
+        // killing them opens the rest of the cluster. Units the salvo cannot kill with the rockets aboard are skipped.
+        private Unit SatTarget(Unit pick, WeaponInfo w, int load, out string why)
+        {
+            why = null;
+            if (!HQ.TryGetKnownPosition(pick, out GlobalPosition pg)) return null;
+            Vector3 pp = pg.ToLocalPosition();
+            float reach = w.targetRequirements.maxRange;
+            Unit best = null; float bestScore = 0f, pickScore = 0f; int bestRockets = 0;
+            foreach (var kv in HQ.trackingDatabase)
+            {
+                if (!kv.Value.TryGetUnit(out Unit u) || u == null || u.disabled || u is Aircraft || u is Missile || u.NetworkHQ == null || u.NetworkHQ == HQ) continue;
+                Vector3 up = kv.Value.lastKnownPosition.ToLocalPosition();
+                if (Vector3.Distance(up, pp) > 1500f || Geo.FlatDist(up, Me) > reach) continue;
+                int r = Mathf.CeilToInt(w.CalcAttacksNeeded(u) - 1e-4f) + Memory.PointDefenceExtra(HQ, u, w.GetMaxSpeed());
+                if (r < 1 || r > load) continue;
+                float v = Mathf.Max(u.definition != null ? u.definition.value : 0f, 0.01f) * (Memory.HasPointDefence(u) ? 2f : 1f);
+                float sc = v / r;
+                if (u == pick) pickScore = sc;
+                if (sc > bestScore) { bestScore = sc; best = u; bestRockets = r; }
+            }
+            if (best == null || best == pick || bestScore <= pickScore * 1.2f) return null;
+            why = $"{bestRockets} rockets{(Memory.HasPointDefence(best) ? ", shoots down munitions" : "")}, value per rocket {bestScore / Mathf.Max(pickScore, 1e-4f):F1}x";
+            return best;
+        }
+
+        private int LoadOf(WeaponInfo w)
+        {
+            int n = 0;
+            foreach (WeaponStation ws in ac.weaponStations)
+                if (ws != null && ws.WeaponInfo == w) n += ws.Ammo;
+            return n;
+        }
+        internal bool LaserHold(Unit t, WeaponInfo w)
+        {
+            if (t == null || w == null || !w.laserGuided) { lgT = null; return false; }
+            if (t != lgT)
+            {
+                lgT = t; lgFired = 0; lgEndAt = -1f;
+                Aircraft prev = Memory.Analyzer; Memory.Analyzer = ac;
+                try
+                {
+                    int load = Mathf.Max(LoadOf(w), 1);
+                    int pd = Memory.PointDefenceExtra(HQ, t, w.GetMaxSpeed());
+                    if (pd > 0)
+                    {
+                        Unit best = SatTarget(t, w, load, out string why);
+                        if (best != null && best != t)
+                        {
+                            if (best != lgSatLogged) Plugin.Decision(ac, $"SATURATION TARGET: {best.unitName} instead of {t.unitName} ({why})");
+                            lgSatLogged = best;
+                            H.currentTarget(s) = best; t = best; lgT = best;
+                            pd = Memory.PointDefenceExtra(HQ, t, w.GetMaxSpeed());
+                        }
+                    }
+                    int need = Mathf.CeilToInt(w.CalcAttacksNeeded(t) - 1e-4f) + pd;
+                    lgSat = pd > 0;
+                    int cap = Mathf.Min(8, load);
+                    // beyond 8 rockets only when the target is worth the rockets spent on it
+                    if (lgSat && need > cap && (t.definition == null || t.definition.value >= need * w.costPerRound)) cap = load;
+                    lgNeed = Mathf.Clamp(need, 1, cap);
+                }
+                finally { Memory.Analyzer = prev; }
+            }
+            if (H.targetAngle(s) > 10f) return true;             // nose off: no new rocket
+            if (lgFired >= lgNeed) return true;                  // salvo out: guide it, no more
+            return false;
+        }
+        internal void LaserLaunched(Unit t, WeaponInfo w)
+        {
+            if (t != lgT) LaserHold(t, w);
+            lgFired++;
+            float tof = KnownDist(t) / Mathf.Max(w.GetMaxSpeed(), 100f) + 2f;
+            if (lgFired >= lgNeed) { lgEndAt = Now + tof; Plugin.Decision(ac, $"Fired {w.weaponName} salvo at {t.unitName} ({lgFired} of {lgNeed}, {KnownDist(t) / 1000f:F1} km) -> hold the laser on it {tof:F0} s, then REMASK"); }
+            else Plugin.Decision(ac, $"Fired {w.weaponName} at {t.unitName} ({lgFired} of {lgNeed}{(lgSat && lgFired == 1 ? ", SATURATION vs point defence" : "")}, {KnownDist(t) / 1000f:F1} km)");
         }
 
         // Chicanes #1106/#1112/#1105 unmasked 10-32 times on the same target: each failed
@@ -625,12 +721,20 @@ namespace AIPilotTuning
             if (launched)
             {
                 lastFiredSeen = lf;
+                if (t != null && w != null && w.laserGuided) LaserLaunched(t, w);
                 if (t != null && w != null && !w.laserGuided && Brain.SurfaceAttack(t, w))
                 {
                     sideDir = Vector3.Cross(Vector3.up, Geo.Flat((HQ.TryGetKnownPosition(t, out GlobalPosition fp) ? fp.ToLocalPosition() : Me + ac.transform.forward) - Me).normalized) * (UnityEngine.Random.value < 0.5f ? 1f : -1f);
                     SetMode(HMode.Remask, $"Fired {w.weaponName} at {t.unitName} ({KnownDist(t) / 1000f:F1} km) -> REMASK: drop behind cover, slide sideways, unmask somewhere else");
                     return;
                 }
+            }
+            if (lgEndAt > 0f && Now >= lgEndAt)
+            {
+                lgEndAt = -1f; Unit lt = lgT; lgT = null;
+                sideDir = Vector3.Cross(Vector3.up, Geo.Flat(ac.transform.forward).normalized) * (UnityEngine.Random.value < 0.5f ? 1f : -1f);
+                SetMode(HMode.Remask, $"Laser salvo at {(lt != null ? lt.unitName : "the target")} guided in -> REMASK: drop behind cover, slide sideways");
+                return;
             }
             if (mode == HMode.Remask && hasSpot)
             {
@@ -955,9 +1059,90 @@ namespace AIPilotTuning
             {
                 Aircraft ac = H.aircraft(__instance);
                 if (ac == null || !Plugin.Active(ac)) return;
-                if (HeloBrain.Get(__instance).Skipped(H.currentTarget(__instance))) { H.currentTarget(__instance) = null; ac.weaponManager.ClearTargetList(); }
+                Unit ct = H.currentTarget(__instance);
+                WeaponStation cws = ac.weaponManager.currentWeaponStation;
+                // laser rockets are for ground targets: the Wild Vepr picked Lynchpins against a Wild Vepr and a Brawler
+                bool laserAtAir = ct is Aircraft && cws?.WeaponInfo != null && cws.WeaponInfo.laserGuided && !cws.WeaponInfo.gun;
+                if (laserAtAir || HeloBrain.Get(__instance).Skipped(ct)) { H.currentTarget(__instance) = null; ac.weaponManager.ClearTargetList(); }
             }
             catch (Exception e) { Plugin.Warn("Helo.Assess", e); }
+        }
+    }
+
+    // helicopters fire rockets only with the nose level or up, so a rocket never leaves pointing at the
+    // ground in front of them. The trigger in UseMissiles (laser rockets) and UseBoresightWeapon (unguided rockets) is held
+    // while the nose is more than 1 deg down; a laser rocket shot also lifts the aim point to our own height so the nose
+    // comes up (the rocket guides down onto the laser spot).
+    internal static class RocketGate
+    {
+        internal static bool block;
+        private static readonly Dictionary<Aircraft, float> logAt = new Dictionary<Aircraft, float>();
+        internal static float Pitch(Aircraft ac) => Mathf.Asin(Mathf.Clamp(ac.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+        internal static bool NoseDown(Aircraft ac, WeaponInfo w)
+        {
+            if (!Tune.HeloRocketsLevel.Value || w == null || w.gun) return false;
+            float p = Pitch(ac);
+            if (p >= -1f) return false;
+            if (!logAt.TryGetValue(ac, out float t) || Time.timeSinceLevelLoad - t > 10f)
+            {
+                logAt[ac] = Time.timeSinceLevelLoad;
+                Plugin.Decision(ac, $"ROCKETS HELD: nose {-p:F0} deg down, {w.weaponName} only fires level or nose up");
+            }
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(Pilot), "Fire")]
+    internal static class Pilot_Fire_RocketGate
+    {
+        private static bool Prefix() => !RocketGate.block;
+    }
+
+    [HarmonyPatch(typeof(AIHeloCombatState), "UseBoresightWeapon")]
+    internal static class AIHeloCombatState_UseBoresight_Level
+    {
+        private static void Prefix(AIHeloCombatState __instance)
+        {
+            RocketGate.block = false;
+            try
+            {
+                Aircraft ac = H.aircraft(__instance);
+                if (ac != null && Plugin.Active(ac)) RocketGate.block = RocketGate.NoseDown(ac, H.currentWeaponInfo(__instance));
+            }
+            catch (Exception e) { Plugin.Warn("Helo.RocketGate", e); }
+        }
+        private static void Postfix() => RocketGate.block = false;
+        private static Exception Finalizer(Exception __exception) { RocketGate.block = false; return __exception; }
+    }
+
+    [HarmonyPatch(typeof(AIHeloCombatState), "UseMissiles")]
+    internal static class AIHeloCombatState_UseMissiles_Laser
+    {
+        private static bool Prefix(AIHeloCombatState __instance)
+        {
+            try
+            {
+                Aircraft ac = H.aircraft(__instance);
+                if (ac == null || !Plugin.Active(ac)) return true;
+                Unit t = H.currentTarget(__instance);
+                WeaponInfo w = H.currentWeaponInfo(__instance);
+                if (w == null || !w.laserGuided) return true;
+                if (!HeloBrain.Get(__instance).LaserHold(t, w))
+                {
+                    if (!RocketGate.NoseDown(ac, w)) return true;
+                    if (t != null && ac.NetworkHQ.TryGetKnownPosition(t, out GlobalPosition lp))
+                    {
+                        Vector3 d = lp.ToLocalPosition(); Vector3 me = ac.transform.position;
+                        d.y = Mathf.Max(d.y, me.y);
+                        H.destination(__instance) = d.ToGlobalPosition();
+                    }
+                    return false;
+                }
+                // hold the nose on the target for the laser, no trigger
+                if (t != null && ac.NetworkHQ.TryGetKnownPosition(t, out GlobalPosition kp)) H.destination(__instance) = kp;
+                return false;
+            }
+            catch (Exception e) { Plugin.Warn("Helo.LaserSalvo", e); return true; }
         }
     }
 
@@ -970,7 +1155,9 @@ namespace AIPilotTuning
             {
                 Aircraft ac = H.aircraft(__instance);
                 if (ac == null || !Plugin.Active(ac) || H.Mode(__instance) == H.Evading) return true;
-                return !HeloBrain.Get(__instance).Run();
+                HeloBrain hb = HeloBrain.Get(__instance);
+                hb.OpportunityAam();   // 0.9.7
+                return !hb.Run();
             }
             catch (Exception e) { Plugin.Warn("Helo.RunCombatModes", e); return true; }
         }

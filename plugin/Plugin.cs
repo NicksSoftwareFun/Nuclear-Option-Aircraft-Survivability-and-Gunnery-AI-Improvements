@@ -15,12 +15,21 @@ namespace AIPilotTuning
     {
         public const string Guid = "nick.nuclearoption.aipilottuning";
         public const string Name = "Aircraft Survivability and Gunnery AI Improvements";
-        public const string Version = "0.9.4";
+        public const string Version = "1.0.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<bool> LogDecisions;
         internal static ConfigEntry<bool> LogStock;
+        // Release builds default to a lean log; test builds keep everything (the test tools read BepInEx\LogOutput.log).
+        internal const bool ReleaseBuild = true;
+        internal static ConfigEntry<bool> Verbose, CopyToBepInEx;
+        internal static ConfigEntry<float> MaxLogMB;
+        private static long logBytes = -1;
+        // High-volume lines kept out of the log unless [Logging] Verbose is on.
+        private static readonly string[] Noisy = { "BANK", "POWER:", "PUSH TARGET skipped", "JAM SWAP:", "PLAN skipped", "LAYER:", "COVER:",
+            "New threat", "RADAR WARNING", "AAM LOAD", "AAM HOME", "OPPORTUNITY AAM TURN", "Mode: ", "Missile threat over", "Lock ",
+            "Threat ", "WATER:", "GROUND:" };
         // 0.8.36 push-shoot-leave ("push inside for a shot, ecm, and then leave")
         internal static ConfigEntry<float> PushBudget0, PushBudget1, PushBudget2, PushShortFactor, PushCooldown, PushMinEcmCharge, ShootFirstSeconds, ShootFirstMissileKm;
         internal static ConfigEntry<bool> PreLaunchEcmPulse;
@@ -35,7 +44,10 @@ namespace AIPilotTuning
                 "Aircraft whose mission name contains \"vanilla\" always fly the stock AI.");
             Tune.Bind(Config);
             LogDecisions = Config.Bind("General", "LogDecisions", true, "Write AI decisions to BepInEx\\AIPilotTuning.log.");
-            LogStock = Config.Bind("General", "LogStockAircraft", true, "Also log what stock-AI aircraft do (missile warnings, evasion, countermeasures, mode changes).");
+            LogStock = Config.Bind("General", "LogStockAircraft", !ReleaseBuild, "Also log what stock-AI aircraft do (missile warnings, evasion, countermeasures, mode changes). Needs [Logging] Verbose.");
+            Verbose = Config.Bind("Logging", "Verbose", !ReleaseBuild, "Full log: every decision line, stock aircraft and the high-volume lines (bank, power, threat and mode changes, detections). Off: the main decisions only, for bug reports.");
+            CopyToBepInEx = Config.Bind("Logging", "CopyToBepInExLog", !ReleaseBuild, "Also copy every plugin line into BepInEx\\LogOutput.log. Off: only warnings and errors go there.");
+            MaxLogMB = Config.Bind("Logging", "MaxLogMB", 5f, "AIPilotTuning.log is renamed to AIPilotTuning.old.log (replacing the previous one) when it grows past this size.");
             PushBudget0 = Config.Bind("Push", "BudgetSkill0", 15f, "Seconds inside a SAM ring (that can see us) allowed to reach a shot, at skill 0.");
             PushBudget1 = Config.Bind("Push", "BudgetSkill1", 25f, "Same at skill 1.");
             PushBudget2 = Config.Bind("Push", "BudgetSkill2", 35f, "Same at skill 2 (and above).");
@@ -65,7 +77,7 @@ namespace AIPilotTuning
             new Harmony(Guid).UnpatchSelf();
         }
 
-        private void Update() { Window.Update(); Gunner.Update(); Timing.Update(); Gear.Update(); }
+        private void Update() { Window.Update(); Gunner.Update(); LaserDefence.Update(); Timing.Update(); Gear.Update(); Track.Update(); Detect.Update(); }
 
         private void OnGUI() => Window.Draw();
 
@@ -91,19 +103,37 @@ namespace AIPilotTuning
         {
             if (!LogDecisions.Value) return;
             bool tuned = Active(who);
-            if (who != null && !tuned && !LogStock.Value) return;
+            if (who != null && !tuned && (!LogStock.Value || !Verbose.Value)) return;
+            if (!Verbose.Value && IsNoisy(text)) return;
             string skill = who is Aircraft a ? $" s{a.skill:0.0#}" : "";
             Window.Add(who, text);
             string side = who != null && who.NetworkHQ != null && who.NetworkHQ.faction != null ? who.NetworkHQ.faction.factionName + " " : "";
             Write($"[{side}{(who != null ? who.unitName + " #" + who.persistentID : "?")}{(who == null ? "" : tuned ? " tuned" : " STOCK")}{skill}] {text}");
         }
 
+        private static bool IsNoisy(string text)
+        {
+            foreach (string n in Noisy) if (text.StartsWith(n, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
         internal static void Write(string line)
         {
             try
             {
-                Log?.LogInfo(line);
-                File.AppendAllText(logFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} t={Time.timeSinceLevelLoad,6:F1} {line}{Environment.NewLine}");
+                if (CopyToBepInEx == null || CopyToBepInEx.Value) Log?.LogInfo(line);
+                string s = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} t={Time.timeSinceLevelLoad,6:F1} {line}{Environment.NewLine}";
+                if (logBytes < 0) logBytes = File.Exists(logFile) ? new FileInfo(logFile).Length : 0;
+                float cap = MaxLogMB != null ? MaxLogMB.Value : 5f;
+                if (cap > 0f && logBytes > cap * 1048576f)
+                {
+                    string old = Path.Combine(Path.GetDirectoryName(logFile), "AIPilotTuning.old.log");
+                    if (File.Exists(old)) File.Delete(old);
+                    File.Move(logFile, old);
+                    logBytes = 0;
+                }
+                File.AppendAllText(logFile, s);
+                logBytes += s.Length;
             }
             catch (Exception) { }
         }
