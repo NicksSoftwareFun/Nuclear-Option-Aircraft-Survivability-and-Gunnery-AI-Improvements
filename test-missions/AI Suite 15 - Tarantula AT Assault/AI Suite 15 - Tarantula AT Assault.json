@@ -1,0 +1,2165 @@
+{
+ "JsonVersion": 6,
+ "MapKey": {
+  "Type": "GameWorldPrefab",
+  "Path": "Inland"
+ },
+ "missionSettings": {
+  "description": "Three BDF Tarantulas carry anti-tank vehicles 20 km to take Badlands Airbase. They start in the air over Helibase J11.",
+  "allowEventContent": false,
+  "Tags": [],
+  "playerMode": "SingleAndMultiplayer",
+  "allowRespawn": true,
+  "playerStartingRank": 1,
+  "rankMultiplier": 0.7482143,
+  "successfulSortieBonus": 0.7482143,
+  "nuclearEscalationThreshold": 755.0,
+  "strategicEscalationThreshold": 1462.0,
+  "minRankTacticalWarhead": 0,
+  "minRankStrategicWarhead": 0,
+  "cameraStartPosition": {
+   "IsOverride": true,
+   "Value": {
+    "Position": {
+     "x": -33960.1758,
+     "y": 984.0154,
+     "z": 1784.06934
+    },
+    "Rotation": {
+     "x": 0.004492225,
+     "y": 0.9097047,
+     "z": -0.009844506,
+     "w": 0.41511482
+    }
+   }
+  },
+  "missionRoads": {
+   "roads": []
+  },
+  "missionSeaLanes": {
+   "roads": []
+  },
+  "wrecksMaxNumber": 0,
+  "wrecksDecayTime": 0.0
+ },
+ "environment": {
+  "timeOfDay": 9.12857151,
+  "timeFactor": 0.0,
+  "weatherIntensity": 0.337499976,
+  "cloudAltitude": 1931.24988,
+  "cloudRandom": 0.0,
+  "windSpeed": 3.96428585,
+  "windTurbulence": 0.06964286,
+  "windHeading": 106.32885,
+  "windRandom": 0.0,
+  "moonPhase": 19.6705341
+ },
+ "aircraft": [
+  {
+   "type": "QuadVTOL1",
+   "faction": "Boscali",
+   "UniqueName": "BDF Tarantula 1",
+   "globalPosition": {
+    "x": 35227.0,
+    "y": 646.5,
+    "z": -18419.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": -0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Type": "Cargo",
+      "Cargo": [
+       "6x6_1_AT"
+      ]
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "12.7mmRotaryTurret"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "Gunpod_25mm_flex"
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "CargoHook"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 70.0
+  },
+  {
+   "type": "QuadVTOL1",
+   "faction": "Boscali",
+   "UniqueName": "BDF Tarantula 2",
+   "globalPosition": {
+    "x": 35335.0,
+    "y": 647.9,
+    "z": -18307.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": -0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Type": "Cargo",
+      "Cargo": [
+       "6x6_1_AT"
+      ]
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "12.7mmRotaryTurret"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "Gunpod_25mm_flex"
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "CargoHook"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 70.0
+  },
+  {
+   "type": "QuadVTOL1",
+   "faction": "Boscali",
+   "UniqueName": "BDF Tarantula 3",
+   "globalPosition": {
+    "x": 35437.06,
+    "y": 652.77,
+    "z": -18409.71
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": -0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Type": "Cargo",
+      "Cargo": [
+       "6x6_1_AT"
+      ]
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "12.7mmRotaryTurret"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "Gunpod_25mm_flex"
+     },
+     {
+      "Type": "Empty"
+     },
+     {
+      "Type": "Weapon",
+      "Key": "CargoHook"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 70.0
+  }
+ ],
+ "vehicles": [
+  {
+   "type": "Linebreaker_SAM",
+   "faction": "Primeva",
+   "UniqueName": "Linebreaker_SAM_13",
+   "globalPosition": {
+    "x": 14901.7041,
+    "y": 851.011353,
+    "z": -15576.8691
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.130525753,
+    "z": 0.0,
+    "w": 0.991444945
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "SPAAG2",
+   "faction": "Primeva",
+   "UniqueName": "SPAAG2_8",
+   "globalPosition": {
+    "x": 15174.2646,
+    "y": 852.5161,
+    "z": -15749.1787
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.258818835,
+    "z": 0.0,
+    "w": 0.9659259
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "MBT",
+   "faction": "Primeva",
+   "UniqueName": "AB7 guard 1",
+   "globalPosition": {
+    "x": 15334,
+    "y": 848.7,
+    "z": -15879
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": 0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "MBT",
+   "faction": "Primeva",
+   "UniqueName": "AB7 guard 2",
+   "globalPosition": {
+    "x": 15512,
+    "y": 850.3,
+    "z": -16031
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": 0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "AFV8_IFV",
+   "faction": "Primeva",
+   "UniqueName": "AB7 guard 3",
+   "globalPosition": {
+    "x": 15174,
+    "y": 852.5,
+    "z": -15649
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": 0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  }
+ ],
+ "ships": [],
+ "buildings": [
+  {
+   "type": "Emplacement1_23mm",
+   "faction": "Primeva",
+   "UniqueName": "Emplacement1_23mm_6",
+   "globalPosition": {
+    "x": 15831.1172,
+    "y": 849.850769,
+    "z": -16088.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 1.0,
+    "z": 0.0,
+    "w": -4.371139e-08
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "spawnPoints": [
+    {
+     "position": {
+      "x": 14724.2949,
+      "y": 850.229553,
+      "z": -15265.125
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.2520265,
+      "z": 0.0,
+      "w": -0.9677203
+     }
+    }
+   ],
+   "capturable": false
+  },
+  {
+   "type": "Emplacement1_MANPADS",
+   "faction": "Primeva",
+   "UniqueName": "Emplacement1_MANPADS_3",
+   "globalPosition": {
+    "x": 13369.7871,
+    "y": 836.526367,
+    "z": -14864.7881
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": -0.5000005,
+    "z": 0.0,
+    "w": 0.86602515
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "spawnPoints": [
+    {
+     "position": {
+      "x": 14300.6484,
+      "y": 863.2037,
+      "z": -13636.457
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.183861792,
+      "z": 0.0,
+      "w": -0.9829521
+     }
+    },
+    {
+     "position": {
+      "x": 13777.7637,
+      "y": 800.148438,
+      "z": -8145.617
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.265494347,
+      "z": 0.0,
+      "w": 0.9641124
+     }
+    }
+   ],
+   "capturable": false
+  },
+  {
+   "type": "Helipad",
+   "faction": "Boscali",
+   "UniqueName": "Helipad_J11_1",
+   "globalPosition": {
+    "x": 35226.8867,
+    "y": 525.9049,
+    "z": -18419.4141
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": -0.382683456,
+    "z": 0.0,
+    "w": -0.923879564
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "capturable": false,
+   "Airbase": "Helibase J11"
+  },
+  {
+   "type": "Helipad",
+   "faction": "Boscali",
+   "UniqueName": "Helipad_J11",
+   "globalPosition": {
+    "x": 35335.19,
+    "y": 527.266968,
+    "z": -18306.8145
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.9238795,
+    "z": 0.0,
+    "w": -0.382683516
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "capturable": false,
+   "Airbase": "Helibase J11"
+  },
+  {
+   "type": "ammoDump",
+   "faction": "Boscali",
+   "UniqueName": "ammoDump_J11",
+   "globalPosition": {
+    "x": 35455.0625,
+    "y": 528.094238,
+    "z": -18459.4258
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.9238795,
+    "z": 0.0,
+    "w": -0.382683516
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "capturable": false,
+   "Airbase": "Helibase J11"
+  },
+  {
+   "type": "gabionBunker1",
+   "faction": "Boscali",
+   "UniqueName": "gabionBunker1_J11",
+   "globalPosition": {
+    "x": 35133.2656,
+    "y": 526.186768,
+    "z": -18329.9688
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.382683277,
+    "z": 0.0,
+    "w": -0.9238796
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "spawnPoints": [
+    {
+     "position": {
+      "x": 33227.8438,
+      "y": 628.132751,
+      "z": -16467.2656
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.436420918,
+      "z": 0.0,
+      "w": -0.8997426
+     }
+    }
+   ],
+   "capturable": false,
+   "Airbase": "Helibase J11"
+  },
+  {
+   "type": "VehicleDepot1",
+   "faction": "Boscali",
+   "UniqueName": "VehicleDepot1_J11",
+   "globalPosition": {
+    "x": 35246.6563,
+    "y": 525.994934,
+    "z": -18329.82
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.382683277,
+    "z": 0.0,
+    "w": -0.9238796
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "capturable": false,
+   "Airbase": "Helibase J11"
+  },
+  {
+   "type": "pillbox",
+   "faction": "Boscali",
+   "UniqueName": "pillbox_J11",
+   "globalPosition": {
+    "x": 35233.1836,
+    "y": 527.854248,
+    "z": -18294.5859
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": -8.742278e-08,
+    "z": 0.0,
+    "w": -1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "capturable": false,
+   "Airbase": "Helibase J11"
+  },
+  {
+   "type": "Emplacement1_MANPADS",
+   "faction": "Boscali",
+   "UniqueName": "Emplacement1_MANPADS_4",
+   "globalPosition": {
+    "x": 35328.2031,
+    "y": 546.9994,
+    "z": -18795.41
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.50000006,
+    "z": 0.0,
+    "w": -0.8660254
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "spawnPoints": [
+    {
+     "position": {
+      "x": 36557.4336,
+      "y": 679.7373,
+      "z": -18592.4043
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.406340122,
+      "z": 0.0,
+      "w": -0.9137219
+     }
+    },
+    {
+     "position": {
+      "x": 34450.6133,
+      "y": 705.1691,
+      "z": -16936.9961
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.464157,
+      "z": 0.0,
+      "w": -0.885753
+     }
+    },
+    {
+     "position": {
+      "x": 30533.7578,
+      "y": 917.024353,
+      "z": -17403.7012
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.2981934,
+      "z": 0.0,
+      "w": -0.9545055
+     }
+    }
+   ],
+   "capturable": false
+  }
+ ],
+ "scenery": [],
+ "containers": [],
+ "missiles": [],
+ "pilots": [],
+ "factions": [
+  {
+   "factionName": "Boscali",
+   "preventJoin": false,
+   "preventDonation": false,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 0.0,
+   "playerTaxRate": 0.197889715,
+   "regularIncome": 3.21450949,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 2.00478339,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 0,
+   "reserveWarheads": 18,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.04459786,
+   "addAIPerEnemyPlayer": 0.9812887,
+   "reserveVehicles": 6,
+   "ignoreCargoSupply": false,
+   "cameraStartPosition": {
+    "IsOverride": true,
+    "Value": {
+     "Position": {
+      "x": -10818.5723,
+      "y": 326.164185,
+      "z": 50007.28
+     },
+     "Rotation": {
+      "x": -0.0146871256,
+      "y": 0.451805919,
+      "z": -0.00743946061,
+      "w": -0.8919644
+     }
+    }
+   }
+  },
+  {
+   "factionName": "Primeva",
+   "preventJoin": false,
+   "preventDonation": false,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 0.0,
+   "playerTaxRate": 0.197889715,
+   "regularIncome": 3.21450949,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 2.00478339,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 0,
+   "reserveWarheads": 18,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.04459786,
+   "addAIPerEnemyPlayer": 0.9812887,
+   "reserveVehicles": 6,
+   "ignoreCargoSupply": false,
+   "cameraStartPosition": {
+    "IsOverride": true,
+    "Value": {
+     "Position": {
+      "x": 52498.0,
+      "y": 908.5492,
+      "z": -51384.4648
+     },
+     "Rotation": {
+      "x": 0.0289661512,
+      "y": -0.553840458,
+      "z": 0.01928441,
+      "w": 0.831895351
+     }
+    }
+   }
+  }
+ ],
+ "airbases": [
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase12",
+   "DisplayName": "Larix Airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1300.0,
+   "Center": {
+    "x": -36117.0,
+    "y": 112.0,
+    "z": 62250.0
+   },
+   "SelectionPosition": {
+    "x": -35827.98,
+    "y": 110.66,
+    "z": 62619.65
+   },
+   "Tower": "<MAP_UNIT>++controlTower1_7",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airport2",
+   "DisplayName": "Borealis International Airport",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 2500.0,
+   "Center": {
+    "x": -15673.0,
+    "y": 99.0,
+    "z": 50629.0
+   },
+   "SelectionPosition": {
+    "x": -14680.0,
+    "y": 97.7,
+    "z": 51216.2
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase11",
+   "DisplayName": "Lahar Airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 2000.0,
+   "Center": {
+    "x": 57441.0,
+    "y": 512.0,
+    "z": 63596.0
+   },
+   "SelectionPosition": {
+    "x": 58308.5,
+    "y": 494.330017,
+    "z": 63714.0
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase2",
+   "DisplayName": "Karst Airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1250.0,
+   "Center": {
+    "x": -37870.8,
+    "y": 337.7,
+    "z": 17986.0
+   },
+   "SelectionPosition": {
+    "x": -37753.0,
+    "y": 337.87,
+    "z": 18560.0
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Wyvern airstrip, E4",
+   "DisplayName": "Wyvern airstrip, E4",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 443.4145,
+   "Center": {
+    "x": -34079.1055,
+    "y": 328.7552,
+    "z": 39075.082
+   },
+   "SelectionPosition": {
+    "x": -34079.1055,
+    "y": 328.7552,
+    "z": 39075.082
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -34100.24,
+     "y": 329.2083,
+     "z": 38886.8242
+    },
+    {
+     "x": -34196.918,
+     "y": 331.096954,
+     "z": 38959.14
+    }
+   ],
+   "ServicePoints": [
+    {
+     "x": -34036.2734,
+     "y": 329.3941,
+     "z": 39255.9648
+    }
+   ],
+   "roads": {
+    "roads": [
+     {
+      "points": [
+       {
+        "x": -34102.7578,
+        "y": 328.622375,
+        "z": 39194.582
+       },
+       {
+        "x": -34184.1172,
+        "y": 328.622375,
+        "z": 39246.0938
+       }
+      ],
+      "length": 96.2954,
+      "bounds": {},
+      "bridge": false
+     },
+     {
+      "points": [
+       {
+        "x": -34029.47,
+        "y": 328.622375,
+        "z": 39200.9727
+       },
+       {
+        "x": -34102.7578,
+        "y": 328.622375,
+        "z": 39194.582
+       }
+      ],
+      "length": 73.56716,
+      "bounds": {},
+      "bridge": false
+     },
+     {
+      "points": [
+       {
+        "x": -34052.3438,
+        "y": 328.622375,
+        "z": 39160.71
+       },
+       {
+        "x": -34102.7578,
+        "y": 328.622375,
+        "z": 39194.582
+       }
+      ],
+      "length": 60.73573,
+      "bounds": {},
+      "bridge": false
+     },
+     {
+      "points": [
+       {
+        "x": -34062.58,
+        "y": 328.622437,
+        "z": 39234.67
+       },
+       {
+        "x": -34102.7578,
+        "y": 328.622375,
+        "z": 39194.582
+       }
+      ],
+      "length": 56.7591629,
+      "bounds": {},
+      "bridge": false
+     }
+    ]
+   },
+   "runways": [
+    {
+     "Name": "Runway 21",
+     "Reversable": true,
+     "Takeoff": true,
+     "Landing": true,
+     "Arrestor": false,
+     "SkiJump": false,
+     "Width": 12.0,
+     "Start": {
+      "x": -34184.42,
+      "y": 325.913269,
+      "z": 39245.5273
+     },
+     "End": {
+      "x": -34349.3047,
+      "y": 327.40976,
+      "z": 38987.09
+     }
+    }
+   ]
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase6",
+   "DisplayName": "Murani Airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1500.0,
+   "Center": {
+    "x": -48724.0,
+    "y": 1683.0,
+    "z": 5622.0
+   },
+   "SelectionPosition": {
+    "x": -48673.88,
+    "y": 1684.88,
+    "z": 5882.76953
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase J3",
+   "DisplayName": "Helibase J3",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 293.564484,
+   "Center": {
+    "x": -47285.75,
+    "y": 1195.382,
+    "z": -13937.7314
+   },
+   "SelectionPosition": {
+    "x": -47160.707,
+    "y": 1195.02832,
+    "z": -13931.9023
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -47190.69,
+     "y": 1194.657,
+     "z": -13913.2275
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Fissure station, I4",
+   "DisplayName": "Fissure station, I4",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 379.193085,
+   "Center": {
+    "x": -36457.5859,
+    "y": 924.6196,
+    "z": -8679.64551
+   },
+   "SelectionPosition": {
+    "x": -36510.0859,
+    "y": 924.6,
+    "z": -8717.713
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -36492.75,
+     "y": 923.0865,
+     "z": -8688.841
+    },
+    {
+     "x": -36516.43,
+     "y": 923.0865,
+     "z": -8743.644
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Midnight station, F7",
+   "DisplayName": "Midnight station, F7",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1000.0,
+   "Center": {
+    "x": -5815.52539,
+    "y": 1068.714,
+    "z": 20653.5156
+   },
+   "SelectionPosition": {
+    "x": -5824.07959,
+    "y": 1068.714,
+    "z": 20872.1836
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -6059.72949,
+     "y": 1073.714,
+     "z": 20875.9551
+    },
+    {
+     "x": -5986.84863,
+     "y": 1073.714,
+     "z": 20834.0273
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase8",
+   "DisplayName": "Tyrzo Airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1500.0,
+   "Center": {
+    "x": -3029.0,
+    "y": 1251.1,
+    "z": 6879.0
+   },
+   "SelectionPosition": {
+    "x": -3209.32031,
+    "y": 1252.80994,
+    "z": 7372.79
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase9",
+   "DisplayName": "Bayer Airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1000.0,
+   "Center": {
+    "x": 23083.0,
+    "y": 341.8,
+    "z": 11047.0
+   },
+   "SelectionPosition": {
+    "x": 23369.2,
+    "y": 337.86,
+    "z": 11614.7
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase10",
+   "DisplayName": "Turowicz Spaceport",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 2500.0,
+   "Center": {
+    "x": -52089.0,
+    "y": 697.9,
+    "z": -64254.0
+   },
+   "SelectionPosition": {
+    "x": -52396.37,
+    "y": 698.19,
+    "z": -64195.21
+   },
+   "Tower": "<MAP_UNIT>++controlTower1_6",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase3",
+   "DisplayName": "Red Belt Airstrip",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1000.0,
+   "Center": {
+    "x": -29634.0,
+    "y": 1355.0,
+    "z": -27806.0
+   },
+   "SelectionPosition": {
+    "x": -29748.3,
+    "y": 1354.64,
+    "z": -27643.6
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase1",
+   "DisplayName": "Baftan AIrbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1500.0,
+   "Center": {
+    "x": -11267.0,
+    "y": 583.5,
+    "z": -30358.0
+   },
+   "SelectionPosition": {
+    "x": -11248.9,
+    "y": 583.65,
+    "z": -30197.2
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Achernar fields, N5",
+   "DisplayName": "Achernar fields, N5",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 422.007355,
+   "Center": {
+    "x": -24620.2832,
+    "y": 677.7674,
+    "z": -52513.48
+   },
+   "SelectionPosition": {
+    "x": -24708.1445,
+    "y": 677.767334,
+    "z": -52542.3242
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -24718.9,
+     "y": 675.489868,
+     "z": -52509.61
+    },
+    {
+     "x": -24754.2617,
+     "y": 677.4409,
+     "z": -52551.8164
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airport1",
+   "DisplayName": "Pathara Airport",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1500.0,
+   "Center": {
+    "x": 50994.0,
+    "y": 601.5,
+    "z": -51544.0
+   },
+   "SelectionPosition": {
+    "x": 50510.37,
+    "y": 604.547,
+    "z": -51994.72
+   },
+   "Tower": "<MAP_UNIT>++controlTower1",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase4",
+   "DisplayName": "Kuria Airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 2000.0,
+   "Center": {
+    "x": 66087.0,
+    "y": 548.2,
+    "z": -22457.0
+   },
+   "SelectionPosition": {
+    "x": 66491.0,
+    "y": 543.92,
+    "z": -22544.0
+   },
+   "Tower": "<MAP_UNIT>++controlTower1_4",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase J8",
+   "DisplayName": "Helibase J8",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 250.750214,
+   "Center": {
+    "x": 1234.76758,
+    "y": 873.775269,
+    "z": -11103.8506
+   },
+   "SelectionPosition": {
+    "x": 1263.03369,
+    "y": 873.8,
+    "z": -11150.3906
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": 1259.06372,
+     "y": 872.6858,
+     "z": -11193.583
+    },
+    {
+     "x": 1225.28,
+     "y": 871.66,
+     "z": -11139.4971
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase I6",
+   "DisplayName": "Helibase I6",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1000.0,
+   "Center": {
+    "x": -11063.1182,
+    "y": 1246.54553,
+    "z": -8307.289
+   },
+   "SelectionPosition": {
+    "x": -11063.1182,
+    "y": 1246.54553,
+    "z": -8307.289
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -11199.1387,
+     "y": 1247.13354,
+     "z": -8271.641
+    },
+    {
+     "x": -11212.5088,
+     "y": 1247.15454,
+     "z": -8201.605
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "N18 Highway strip, I7",
+   "DisplayName": "N18 Highway strip, I7",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 272.157379,
+   "Center": {
+    "x": -4048.963,
+    "y": 848.6913,
+    "z": -2291.65234
+   },
+   "SelectionPosition": {
+    "x": -4023.001,
+    "y": 848.6913,
+    "z": -2392.87061
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -4057.113,
+     "y": 853.6913,
+     "z": -2168.2207
+    },
+    {
+     "x": -4022.35034,
+     "y": 843.480469,
+     "z": -2394.003
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": [
+     {
+      "points": [
+       {
+        "x": -4026.92188,
+        "y": 852.0176,
+        "z": -2178.94922
+       },
+       {
+        "x": -4126.052,
+        "y": 851.2019,
+        "z": -2213.22266
+       }
+      ],
+      "length": 104.890739,
+      "bounds": {},
+      "bridge": false
+     }
+    ]
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airport3",
+   "DisplayName": "Kramenka Airport",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 2000.0,
+   "Center": {
+    "x": 2853.0,
+    "y": 634.8,
+    "z": -50393.0
+   },
+   "SelectionPosition": {
+    "x": 3414.0,
+    "y": 637.62,
+    "z": -50396.0
+   },
+   "Tower": "<MAP_UNIT>++controlTower1_5",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "Boscali",
+   "UniqueName": "Helibase J11",
+   "DisplayName": "Helibase J11",
+   "Disabled": false,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 464.821655,
+   "Center": {
+    "x": 35437.59,
+    "y": 529.9357,
+    "z": -18272.15
+   },
+   "SelectionPosition": {
+    "x": 35434.88,
+    "y": 529.9356,
+    "z": -18418.49
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": 35437.06,
+     "y": 532.166138,
+     "z": -18409.7129
+    },
+    {
+     "x": 35351.8359,
+     "y": 523.7778,
+     "z": -18488.82
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase J5",
+   "DisplayName": "Helibase J5",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 357.78595,
+   "Center": {
+    "x": -28588.0918,
+    "y": 424.132935,
+    "z": 341.964844
+   },
+   "SelectionPosition": {
+    "x": -28639.1543,
+    "y": 422.699036,
+    "z": 340.647552
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -28611.7539,
+     "y": 426.06958,
+     "z": 325.188
+    },
+    {
+     "x": -28660.9023,
+     "y": 426.293365,
+     "z": 345.436249
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase13",
+   "DisplayName": "Olis airbase",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 800.0,
+   "Center": {
+    "x": 49574.0,
+    "y": 385.24,
+    "z": 2830.0
+   },
+   "SelectionPosition": {
+    "x": 49922.2,
+    "y": 384.63,
+    "z": 2545.19922
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "N14 Highway strip, F8",
+   "DisplayName": "N14 Highway strip, F8",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1000.0,
+   "Center": {
+    "x": 9223.323,
+    "y": 172.716431,
+    "z": 29166.52
+   },
+   "SelectionPosition": {
+    "x": 9619.492,
+    "y": 172.716476,
+    "z": 29539.3926
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": 8764.083,
+     "y": 177.699951,
+     "z": 29358.4023
+    },
+    {
+     "x": 8811.588,
+     "y": 177.716431,
+     "z": 29274.3184
+    }
+   ],
+   "ServicePoints": [
+    {
+     "x": 9619.633,
+     "y": 172.835449,
+     "z": 29553.5645
+    }
+   ],
+   "roads": {
+    "roads": [
+     {
+      "points": [
+       {
+        "x": 9635.192,
+        "y": 171.9967,
+        "z": 29517.752
+       },
+       {
+        "x": 9662.436,
+        "y": 172.5625,
+        "z": 29474.8613
+       }
+      ],
+      "length": 50.81452,
+      "bounds": {},
+      "bridge": false
+     },
+     {
+      "points": [
+       {
+        "x": 9662.436,
+        "y": 172.5625,
+        "z": 29474.8613
+       },
+       {
+        "x": 9692.8125,
+        "y": 173.157471,
+        "z": 29432.8281
+       }
+      ],
+      "length": 51.8642769,
+      "bounds": {},
+      "bridge": false
+     }
+    ]
+   },
+   "runways": [
+    {
+     "Name": "Runway 14",
+     "Reversable": true,
+     "Takeoff": true,
+     "Landing": true,
+     "Arrestor": false,
+     "SkiJump": false,
+     "Width": 12.0,
+     "Start": {
+      "x": 9697.295,
+      "y": 172.716431,
+      "z": 29427.9219
+     },
+     "End": {
+      "x": 10181.873,
+      "y": 185.886353,
+      "z": 28765.4082
+     }
+    }
+   ]
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase I9",
+   "DisplayName": "Helibase I9",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 336.378784,
+   "Center": {
+    "x": 13178.0635,
+    "y": 724.301636,
+    "z": -8555.081
+   },
+   "SelectionPosition": {
+    "x": 13106.02,
+    "y": 724.301636,
+    "z": -8589.521
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": 13176.7539,
+     "y": 729.301636,
+     "z": -8688.602
+    },
+    {
+     "x": 13232.1621,
+     "y": 729.301636,
+     "z": -8582.653
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase G5",
+   "DisplayName": "Helibase G5",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 529.0431,
+   "Center": {
+    "x": -21725.7578,
+    "y": 457.728729,
+    "z": 14808.9473
+   },
+   "SelectionPosition": {
+    "x": -21586.666,
+    "y": 457.7,
+    "z": 14885.1035
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -21660.83,
+     "y": 459.218384,
+     "z": 14971.5371
+    },
+    {
+     "x": -21584.8262,
+     "y": 462.72876,
+     "z": 14785.249
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Airbase5",
+   "DisplayName": "Durgha Mountain Complex",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1500.0,
+   "Center": {
+    "x": 40392.0,
+    "y": 1085.0,
+    "z": -66836.0
+   },
+   "SelectionPosition": {
+    "x": 40264.0,
+    "y": 1082.76,
+    "z": -66474.0
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase J4",
+   "DisplayName": "Helibase J4",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 507.635956,
+   "Center": {
+    "x": -30136.4941,
+    "y": 1230.49976,
+    "z": -17221.9688
+   },
+   "SelectionPosition": {
+    "x": -29975.0371,
+    "y": 1230.49976,
+    "z": -17135.0977
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -29988.84,
+     "y": 1230.96216,
+     "z": -17167.1914
+    },
+    {
+     "x": -30002.1387,
+     "y": 1230.492,
+     "z": -17236.5527
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Helibase F11",
+   "DisplayName": "Helibase F11",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 678.8931,
+   "Center": {
+    "x": 34968.38,
+    "y": 414.073975,
+    "z": 24293.0449
+   },
+   "SelectionPosition": {
+    "x": 35058.42,
+    "y": 414.074,
+    "z": 24333.4141
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": 35058.4023,
+     "y": 413.141,
+     "z": 24333.6211
+    },
+    {
+     "x": 35170.12,
+     "y": 413.141,
+     "z": 24390.7246
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "Primeva",
+   "UniqueName": "Airbase7",
+   "DisplayName": "Badlands Airbase",
+   "Disabled": false,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1200.0,
+   "Center": {
+    "x": 15374.0,
+    "y": 849.7,
+    "z": -15775.0
+   },
+   "SelectionPosition": {
+    "x": 15548.0605,
+    "y": 849.39,
+    "z": -16036.73
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "The Ice Shelf, I3",
+   "DisplayName": "The Ice Shelf, I3",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1000.0,
+   "Center": {
+    "x": -45032.9961,
+    "y": 2118.733,
+    "z": -1274.79346
+   },
+   "SelectionPosition": {
+    "x": -45022.8164,
+    "y": 2118.733,
+    "z": -1214.9552
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -44984.7773,
+     "y": 2115.26245,
+     "z": -1202.48035
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": false,
+   "faction": "",
+   "UniqueName": "Red Belt Opencut, K4",
+   "DisplayName": "Red Belt Opencut, K4",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 336.378784,
+   "Center": {
+    "x": -37327.2969,
+    "y": 895.3131,
+    "z": -27196.834
+   },
+   "SelectionPosition": {
+    "x": -37319.7266,
+    "y": 895.3131,
+    "z": -27185.55
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [
+    {
+     "x": -37327.01,
+     "y": 900.3131,
+     "z": -27118.043
+    },
+    {
+     "x": -37231.12,
+     "y": 900.3132,
+     "z": -27175.1113
+    }
+   ],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  }
+ ],
+ "objectives": [
+  {
+   "Type": "None",
+   "UniqueName": "Mission Start",
+   "Faction": "",
+   "DisplayName": "",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_start",
+    "suite_msg"
+   ]
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "LOST attackers destroyed",
+   "Faction": "Primeva",
+   "DisplayName": "Destroy the attacking aircraft",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_lost",
+    "suite_end_lost"
+   ],
+   "completeOrder": "CompleteAll",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "BDF Tarantula 1",
+    "BDF Tarantula 2",
+    "BDF Tarantula 3"
+   ]
+  },
+  {
+   "Type": "WaitSeconds",
+   "UniqueName": "TIME limit reached",
+   "Faction": "Boscali",
+   "DisplayName": "Time limit",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_msg_time",
+    "suite_end_time"
+   ],
+   "seconds": 540.0
+  },
+  {
+   "Type": "CaptureAirbase",
+   "UniqueName": "WIN airbase captured",
+   "Faction": "Boscali",
+   "DisplayName": "Capture Airbase7",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_win",
+    "suite_end_win"
+   ],
+   "completeOrder": "CompleteAny",
+   "completeSomePercent": 0.5,
+   "targetAirbases": [
+    "Airbase7"
+   ]
+  }
+ ],
+ "outcomes": [
+  {
+   "Type": "StartObjective",
+   "UniqueName": "suite_start",
+   "objectivesToStart": [
+    "LOST attackers destroyed",
+    "TIME limit reached",
+    "WIN airbase captured"
+   ]
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg",
+   "Message": "AI Suite 15 - Tarantula AT Assault. Three BDF Tarantulas carry anti-tank vehicles 20 km to take Badlands Airbase. They start in the air over Helibase J11.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_win",
+   "Message": "WIN: objective complete.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_win",
+   "endType": "Victory",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_lost",
+   "Message": "LOST: attacking aircraft destroyed.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_lost",
+   "endType": "Victory",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_time",
+   "Message": "TIME: limit of 540 s reached.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_time",
+   "endType": "Defeat",
+   "endDelay": 5.0
+  }
+ ]
+}
