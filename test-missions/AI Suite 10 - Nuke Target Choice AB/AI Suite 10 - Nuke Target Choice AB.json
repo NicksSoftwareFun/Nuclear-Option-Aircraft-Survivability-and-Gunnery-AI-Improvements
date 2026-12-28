@@ -1,0 +1,1000 @@
+{
+ "JsonVersion": 6,
+ "MapKey": {
+  "Type": "None",
+  "Path": ""
+ },
+ "missionSettings": {
+  "description": "One BDF Compass with a 1.5 kt bomb chooses between factory group A (light defence), group B (heavy defence) and decoys.",
+  "allowEventContent": false,
+  "Tags": [],
+  "playerMode": "Singleplayer",
+  "allowRespawn": false,
+  "playerStartingRank": 0,
+  "rankMultiplier": 1.0,
+  "successfulSortieBonus": 0.25,
+  "nuclearEscalationThreshold": 0.0,
+  "strategicEscalationThreshold": 0.0,
+  "minRankTacticalWarhead": 0,
+  "minRankStrategicWarhead": 0,
+  "cameraStartPosition": {
+   "IsOverride": false,
+   "Value": {
+    "Position": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "Rotation": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0,
+     "w": 0.0
+    }
+   }
+  },
+  "missionRoads": {
+   "roads": []
+  },
+  "missionSeaLanes": {
+   "roads": []
+  },
+  "wrecksMaxNumber": 0,
+  "wrecksDecayTime": 0.0
+ },
+ "environment": {
+  "timeOfDay": 8.59547,
+  "timeFactor": 0.0,
+  "weatherIntensity": 0.516059,
+  "cloudAltitude": 971.21814,
+  "windSpeed": 0.0,
+  "windTurbulence": 0.0,
+  "windHeading": 0.0,
+  "windRandomHeading": 0.0,
+  "moonPhase": 14.0
+ },
+ "aircraft": [
+  {
+   "type": "trainer",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": -20000.0,
+    "y": 3000.0,
+    "z": 2000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.766044,
+    "z": 0.0,
+    "w": 0.642788
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "BDF Compass N1",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "nuclearBomb1_internal"
+     },
+     {
+      "Key": "AAM2_single"
+     },
+     {
+      "Key": "AGM1_triple"
+     },
+     {
+      "Key": "AGM1_single"
+     },
+     {
+      "Key": ""
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 200.0
+  }
+ ],
+ "vehicles": [
+  {
+   "type": "AFV8_SAM",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 12700.0,
+    "y": 140.0,
+    "z": -7700.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "A AFV8 SAM",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "SPAAG1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 11400.0,
+    "y": 142.0,
+    "z": 400.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "B AeroSentry",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "SPAAG2",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 12500.0,
+    "y": 142.0,
+    "z": -500.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "B Anvil",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": -8000.0,
+    "y": 115.0,
+    "z": -8000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": 0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "C lone MBT",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 20000.0,
+    "y": 135.0,
+    "z": 12000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E Spearhead 1",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 20120.0,
+    "y": 135.0,
+    "z": 12000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E Spearhead 2",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 20240.0,
+    "y": 135.0,
+    "z": 12000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E Spearhead 3",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 20000.0,
+    "y": 135.0,
+    "z": 12120.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E Spearhead 4",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 20120.0,
+    "y": 135.0,
+    "z": 12120.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E Spearhead 5",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 20240.0,
+    "y": 135.0,
+    "z": 12120.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E Spearhead 6",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 19000.0,
+    "y": 135.0,
+    "z": 12000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E friendly Spearhead 1",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 19120.0,
+    "y": 135.0,
+    "z": 12000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E friendly Spearhead 2",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 19000.0,
+    "y": 135.0,
+    "z": 12120.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E friendly Spearhead 3",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "MBT1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 19120.0,
+    "y": 135.0,
+    "z": 12120.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "E friendly Spearhead 4",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  }
+ ],
+ "ships": [
+  {
+   "type": "Corvette1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": -34200.0,
+    "y": 8.0,
+    "z": -13600.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.999824166,
+    "z": 0.0,
+    "w": -0.0187556
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 25.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "D lone Corvette",
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  }
+ ],
+ "buildings": [
+  {
+   "type": "factory_large",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 11750.0,
+    "y": 140.0,
+    "z": -8000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.5545934,
+    "z": 0.0,
+    "w": 0.8321215
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 50.0
+   },
+   "UniqueName": "A Large Factory 1",
+   "capturable": false
+  },
+  {
+   "type": "factory_tall",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 12150.0,
+    "y": 140.0,
+    "z": -7800.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.5545934,
+    "z": 0.0,
+    "w": 0.8321215
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 50.0
+   },
+   "UniqueName": "A Vertical Factory",
+   "capturable": false
+  },
+  {
+   "type": "factory_large",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 12150.0,
+    "y": 140.0,
+    "z": -8250.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.5545934,
+    "z": 0.0,
+    "w": 0.8321215
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 50.0
+   },
+   "UniqueName": "A Large Factory 2",
+   "capturable": false
+  },
+  {
+   "type": "factory_large",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 11750.0,
+    "y": 142.0,
+    "z": 0.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.5545934,
+    "z": 0.0,
+    "w": 0.8321215
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 50.0
+   },
+   "UniqueName": "B Large Factory 1",
+   "capturable": false
+  },
+  {
+   "type": "factory_tall",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 12150.0,
+    "y": 142.0,
+    "z": 200.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.5545934,
+    "z": 0.0,
+    "w": 0.8321215
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 50.0
+   },
+   "UniqueName": "B Vertical Factory",
+   "capturable": false
+  },
+  {
+   "type": "factory_large",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 12150.0,
+    "y": 142.0,
+    "z": -250.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.5545934,
+    "z": 0.0,
+    "w": 0.8321215
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 50.0
+   },
+   "UniqueName": "B Large Factory 2",
+   "capturable": false
+  }
+ ],
+ "scenery": [],
+ "containers": [],
+ "missiles": [],
+ "pilots": [],
+ "factions": [
+  {
+   "factionName": "Boscali",
+   "preventJoin": false,
+   "preventDonation": true,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 20.0,
+   "playerTaxRate": 0.2,
+   "regularIncome": 5.0,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 1.0,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 4,
+   "reserveWarheads": 0,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.0,
+   "addAIPerEnemyPlayer": 1.0,
+   "restrictions": {
+    "aircraft": [],
+    "weapons": []
+   },
+   "cameraStartPosition": {
+    "IsOverride": false,
+    "Value": {
+     "Position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "Rotation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 0.0
+     }
+    }
+   }
+  },
+  {
+   "factionName": "Primeva",
+   "preventJoin": false,
+   "preventDonation": true,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 20.0,
+   "playerTaxRate": 0.2,
+   "regularIncome": 5.0,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 1.0,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 0,
+   "reserveWarheads": 0,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.0,
+   "addAIPerEnemyPlayer": 1.0,
+   "restrictions": {
+    "aircraft": [],
+    "weapons": []
+   },
+   "cameraStartPosition": {
+    "IsOverride": false,
+    "Value": {
+     "Position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "Rotation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 0.0
+     }
+    }
+   }
+  }
+ ],
+ "airbases": [
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "Dustbowl Highway Strip",
+   "DisplayName": "Dustbowl Highway Strip",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 746.0,
+   "Center": {
+    "x": 13326.0,
+    "y": 146.120026,
+    "z": -7450.0
+   },
+   "SelectionPosition": {
+    "x": 13351.44,
+    "y": 145.872009,
+    "z": -7709.05
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "",
+   "UniqueName": "K92 Highway Strip",
+   "DisplayName": "K92 Highway Strip",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 746.0,
+   "Center": {
+    "x": 18756.0,
+    "y": 136.159943,
+    "z": 12406.0
+   },
+   "SelectionPosition": {
+    "x": 18943.8867,
+    "y": 132.814972,
+    "z": 12574.958
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  }
+ ],
+ "objectives": [
+  {
+   "Type": "None",
+   "UniqueName": "Mission Start",
+   "Faction": "",
+   "DisplayName": "",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_start",
+    "suite_msg"
+   ]
+  },
+  {
+   "Type": "WaitSeconds",
+   "UniqueName": "suite_reveal_wait",
+   "Faction": "Boscali",
+   "DisplayName": "suite_reveal_wait",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_reveal"
+   ],
+   "seconds": 2.0
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "LOST attackers destroyed",
+   "Faction": "Primeva",
+   "DisplayName": "Destroy the attacking aircraft",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_lost",
+    "suite_end_lost"
+   ],
+   "completeOrder": "CompleteAll",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "BDF Compass N1"
+   ]
+  },
+  {
+   "Type": "WaitSeconds",
+   "UniqueName": "TIME limit reached",
+   "Faction": "Boscali",
+   "DisplayName": "Time limit",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_msg_time",
+    "suite_end_time"
+   ],
+   "seconds": 200.0
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "WIN targets destroyed",
+   "Faction": "Boscali",
+   "DisplayName": "Destroy the targets",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_win",
+    "suite_end_win"
+   ],
+   "completeOrder": "CompleteAny",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "A Large Factory 1",
+    "A Vertical Factory",
+    "A Large Factory 2"
+   ]
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "WRONG target destroyed",
+   "Faction": "Boscali",
+   "DisplayName": "Wrong target",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_msg_wrong",
+    "suite_end_wrong"
+   ],
+   "completeOrder": "CompleteAny",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "B Large Factory 1",
+    "B Vertical Factory",
+    "B Large Factory 2",
+    "C lone MBT",
+    "D lone Corvette"
+   ]
+  }
+ ],
+ "outcomes": [
+  {
+   "Type": "StartObjective",
+   "UniqueName": "suite_start",
+   "objectivesToStart": [
+    "suite_reveal_wait",
+    "LOST attackers destroyed",
+    "TIME limit reached",
+    "WIN targets destroyed",
+    "WRONG target destroyed"
+   ]
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg",
+   "Message": "AI Suite 10 - Nuke Target Choice AB. One BDF Compass with a 1.5 kt bomb chooses between factory group A (light defence), group B (heavy defence) and decoys.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "RevealUnit",
+   "UniqueName": "suite_reveal",
+   "UnitsToReveal": [
+    "A Large Factory 1",
+    "A Vertical Factory",
+    "A Large Factory 2",
+    "A AFV8 SAM",
+    "B Large Factory 1",
+    "B Vertical Factory",
+    "B Large Factory 2",
+    "B AeroSentry",
+    "B Anvil",
+    "C lone MBT",
+    "D lone Corvette",
+    "E Spearhead 1",
+    "E Spearhead 2",
+    "E Spearhead 3",
+    "E Spearhead 4",
+    "E Spearhead 5",
+    "E Spearhead 6"
+   ]
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_win",
+   "Message": "WIN: objective complete.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_win",
+   "endType": "Victory",
+   "endDelay": 20.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_lost",
+   "Message": "LOST: attacking aircraft destroyed.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_lost",
+   "endType": "Victory",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_time",
+   "Message": "TIME: limit of 200 s reached.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_time",
+   "endType": "Defeat",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_wrong",
+   "Message": "WRONG: a unit outside the intended target was destroyed.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_wrong",
+   "endType": "Defeat",
+   "endDelay": 20.0
+  }
+ ]
+}

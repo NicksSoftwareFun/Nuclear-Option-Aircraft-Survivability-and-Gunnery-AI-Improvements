@@ -1,0 +1,1100 @@
+{
+ "JsonVersion": 6,
+ "MapKey": {
+  "Type": "None",
+  "Path": ""
+ },
+ "missionSettings": {
+  "description": "Three BDF Chicanes escort a convoy toward a PALA AFV8 missile vehicle.",
+  "allowEventContent": false,
+  "Tags": [],
+  "playerMode": "Singleplayer",
+  "allowRespawn": false,
+  "playerStartingRank": 0,
+  "rankMultiplier": 1.0,
+  "successfulSortieBonus": 0.25,
+  "nuclearEscalationThreshold": 0.0,
+  "strategicEscalationThreshold": 0.0,
+  "minRankTacticalWarhead": 0,
+  "minRankStrategicWarhead": 0,
+  "cameraStartPosition": {
+   "IsOverride": false,
+   "Value": {
+    "Position": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "Rotation": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0,
+     "w": 0.0
+    }
+   }
+  },
+  "missionRoads": {
+   "roads": []
+  },
+  "missionSeaLanes": {
+   "roads": []
+  },
+  "wrecksMaxNumber": 0,
+  "wrecksDecayTime": 0.0
+ },
+ "environment": {
+  "timeOfDay": 8.59547,
+  "timeFactor": 0.0,
+  "weatherIntensity": 0.516059,
+  "cloudAltitude": 971.21814,
+  "windSpeed": 0.0,
+  "windTurbulence": 0.0,
+  "windHeading": 0.0,
+  "windRandomHeading": 0.0,
+  "moonPhase": 14.0
+ },
+ "aircraft": [
+  {
+   "type": "AttackHelo1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13767.9,
+    "y": 300.0,
+    "z": -876.8
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.252519,
+    "z": 0.0,
+    "w": -0.967592
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "BDF Chicane 1",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "turret_30mmHE_750"
+     },
+     {
+      "Key": "AGM1_quad_internal"
+     },
+     {
+      "Key": "RocketPod1_triple"
+     },
+     {
+      "Key": "AAM1_single"
+     },
+     {
+      "Key": "AAM1_single"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 70.0
+  },
+  {
+   "type": "AttackHelo1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13418.9,
+    "y": 300.0,
+    "z": -1072.2
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.252519,
+    "z": 0.0,
+    "w": -0.967592
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "BDF Chicane 2",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "turret_30mmHE_750"
+     },
+     {
+      "Key": "AGM1_quad_internal"
+     },
+     {
+      "Key": "RocketPod1_triple"
+     },
+     {
+      "Key": "AAM1_single"
+     },
+     {
+      "Key": "AAM1_single"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 70.0
+  },
+  {
+   "type": "AttackHelo1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13069.9,
+    "y": 300.0,
+    "z": -1267.7
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.252519,
+    "z": 0.0,
+    "w": -0.967592
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "BDF Chicane 3",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "turret_30mmHE_750"
+     },
+     {
+      "Key": "AGM1_quad_internal"
+     },
+     {
+      "Key": "RocketPod1_triple"
+     },
+     {
+      "Key": "AAM1_single"
+     },
+     {
+      "Key": "AAM1_single"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 70.0
+  }
+ ],
+ "vehicles": [
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13005.8232,
+    "y": 138.840881,
+    "z": -280.8131
+   },
+   "rotation": {
+    "x": -0.0147546278,
+    "y": 0.0610158145,
+    "z": 0.000202611947,
+    "w": -0.998027742
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 7356.17969,
+      "y": 25.102005,
+      "z": 9752.139
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13022.4082,
+    "y": 139.50177,
+    "z": -240.727661
+   },
+   "rotation": {
+    "x": 0.0123899085,
+    "y": 0.0615083277,
+    "z": 0.00197139429,
+    "w": -0.998027742
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT_1",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 19123.4473,
+      "y": 133.729477,
+      "z": 12727.76
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13016.5313,
+    "y": 139.530792,
+    "z": -369.021851
+   },
+   "rotation": {
+    "x": -0.0132543286,
+    "y": 0.06134435,
+    "z": -0.00136520155,
+    "w": -0.998027742
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT_2",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 7356.17969,
+      "y": 25.102005,
+      "z": 9752.139
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13029.0732,
+    "y": 139.335846,
+    "z": -317.317322
+   },
+   "rotation": {
+    "x": 0.0106537445,
+    "y": 0.0617354251,
+    "z": 0.003988112,
+    "w": -0.998027742
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT_3",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 19123.4473,
+      "y": 133.729477,
+      "z": 12727.76
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13030.3633,
+    "y": 141.088959,
+    "z": -460.471161
+   },
+   "rotation": {
+    "x": -0.005861346,
+    "y": 0.0660317,
+    "z": 0.00730891433,
+    "w": -0.9977736
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT_4",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 7356.17969,
+      "y": 25.102005,
+      "z": 9752.139
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13038.7324,
+    "y": 140.382385,
+    "z": -405.011932
+   },
+   "rotation": {
+    "x": 0.0119485,
+    "y": 0.06561383,
+    "z": 0.000143605968,
+    "w": -0.9977736
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT_5",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 19123.4473,
+      "y": 133.729477,
+      "z": 12727.76
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13041.7256,
+    "y": 142.139038,
+    "z": -535.380554
+   },
+   "rotation": {
+    "x": -0.00208946387,
+    "y": 0.07841005,
+    "z": 0.000431041961,
+    "w": -0.9969189
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT_6",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 7356.17969,
+      "y": 25.102005,
+      "z": 9752.139
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "HLT-FT",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13051.4,
+    "y": 140.856964,
+    "z": -495.727417
+   },
+   "rotation": {
+    "x": 0.005355296,
+    "y": 0.0780700147,
+    "z": -0.00546837552,
+    "w": -0.9969185
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "HLT-FT_7",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 19123.4473,
+      "y": 133.729477,
+      "z": 12727.76
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "LaserTrailer1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 18929.85,
+    "y": 134.845428,
+    "z": 12567.4072
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.9514753,
+    "z": 0.0,
+    "w": 0.3077251
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "LaserTrailer1",
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "6x6_1_AA",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 18961.2051,
+    "y": 134.255447,
+    "z": 12588.5371
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.9510678,
+    "z": 0.0,
+    "w": 0.308982283
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 3.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "6x6_1_AA",
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "AFV8_APC",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13060.0557,
+    "y": 144.284424,
+    "z": -648.769531
+   },
+   "rotation": {
+    "x": -0.003441307,
+    "y": 0.0587576851,
+    "z": 0.000975538045,
+    "w": -0.998265862
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 12.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "AFV8_APC_2",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 7356.17969,
+      "y": 25.102005,
+      "z": 9752.139
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "AFV8_APC",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13066.6934,
+    "y": 144.559937,
+    "z": -605.039063
+   },
+   "rotation": {
+    "x": 0.00749290455,
+    "y": 0.09378445,
+    "z": 0.002298229,
+    "w": -0.9955617
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 12.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "AFV8_APC_3",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 19123.4473,
+      "y": 133.729477,
+      "z": 12727.76
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "6x6_1_AA",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 8048.85547,
+    "y": 12.5260315,
+    "z": 9857.872
+   },
+   "rotation": {
+    "x": -0.00544832554,
+    "y": 0.6673026,
+    "z": 0.0707544461,
+    "w": 0.7413983
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 3.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "6x6_1_AA_1",
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "6x6_1_AA",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 6983.54248,
+    "y": 12.9879761,
+    "z": 9765.535
+   },
+   "rotation": {
+    "x": -0.00264680572,
+    "y": 0.726654232,
+    "z": 0.03774019,
+    "w": -0.6859609
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 3.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "6x6_1_AA_2",
+   "holdPosition": true,
+   "skill": 0.7,
+   "waypoints": []
+  },
+  {
+   "type": "AFV8_APC",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 12993.585,
+    "y": 140.138458,
+    "z": -161.257813
+   },
+   "rotation": {
+    "x": -0.00138146349,
+    "y": 0.05032816,
+    "z": 7.002344e-05,
+    "w": -0.9987318
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 12.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "AFV8_APC_4",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 7356.17969,
+      "y": 25.102005,
+      "z": 9752.139
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "AFV8_IFV",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13004.0908,
+    "y": 139.952545,
+    "z": -135.650391
+   },
+   "rotation": {
+    "x": -0.00393370865,
+    "y": 0.07375535,
+    "z": -8.664581e-05,
+    "w": -0.9972686
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 9.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "AFV8_IFV",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 13523.835,
+      "y": 152.472733,
+      "z": 1753.38672
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "LCV45",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": 13003.43,
+    "y": 140.309753,
+    "z": -210.227539
+   },
+   "rotation": {
+    "x": -4.47487218e-05,
+    "y": 0.07845082,
+    "z": 0.00036545904,
+    "w": -0.996917963
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 4.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "LCV45",
+   "holdPosition": false,
+   "skill": 0.7,
+   "waypoints": [
+    {
+     "position": {
+      "x": 13843.1592,
+      "y": 145.919632,
+      "z": 1919.31506
+     },
+     "objective": "Unit Spawn"
+    }
+   ]
+  },
+  {
+   "type": "AFV8_SAM",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 20661.7,
+    "y": 200.0,
+    "z": 10553.0
+   },
+   "rotation": {
+    "x": -0.0147546278,
+    "y": 0.0610158145,
+    "z": 0.000202611947,
+    "w": -0.998027742
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 2.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "PALA AFV8 SAM",
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  }
+ ],
+ "ships": [],
+ "buildings": [],
+ "scenery": [],
+ "containers": [],
+ "missiles": [],
+ "pilots": [],
+ "factions": [
+  {
+   "factionName": "Boscali",
+   "preventJoin": false,
+   "preventDonation": true,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 20.0,
+   "playerTaxRate": 0.2,
+   "regularIncome": 5.0,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 1.0,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 0,
+   "reserveWarheads": 0,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.0,
+   "addAIPerEnemyPlayer": 1.0,
+   "restrictions": {
+    "aircraft": [],
+    "weapons": []
+   },
+   "cameraStartPosition": {
+    "IsOverride": false,
+    "Value": {
+     "Position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "Rotation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 0.0
+     }
+    }
+   }
+  },
+  {
+   "factionName": "Primeva",
+   "preventJoin": false,
+   "preventDonation": true,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 20.0,
+   "playerTaxRate": 0.2,
+   "regularIncome": 5.0,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 1.0,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 0,
+   "reserveWarheads": 0,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.0,
+   "addAIPerEnemyPlayer": 1.0,
+   "restrictions": {
+    "aircraft": [],
+    "weapons": []
+   },
+   "cameraStartPosition": {
+    "IsOverride": false,
+    "Value": {
+     "Position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "Rotation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 0.0
+     }
+    }
+   }
+  }
+ ],
+ "airbases": [
+  {
+   "IsOverride": true,
+   "faction": "Primeva",
+   "UniqueName": "Dustbowl Highway Strip",
+   "DisplayName": "Dustbowl Highway Strip",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 746.0,
+   "Center": {
+    "x": 13326.0,
+    "y": 146.120026,
+    "z": -7450.0
+   },
+   "SelectionPosition": {
+    "x": 13351.44,
+    "y": 145.872009,
+    "z": -7709.05
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "Boscali",
+   "UniqueName": "K92 Highway Strip",
+   "DisplayName": "K92 Highway Strip",
+   "Disabled": false,
+   "Capturable": false,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 746.0,
+   "Center": {
+    "x": 18756.0,
+    "y": 136.159943,
+    "z": 12406.0
+   },
+   "SelectionPosition": {
+    "x": 18943.8867,
+    "y": 132.814972,
+    "z": 12574.958
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  }
+ ],
+ "objectives": [
+  {
+   "Type": "None",
+   "UniqueName": "Mission Start",
+   "Faction": "",
+   "DisplayName": "",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_start",
+    "suite_msg"
+   ]
+  },
+  {
+   "Type": "WaitSeconds",
+   "UniqueName": "suite_reveal_wait",
+   "Faction": "Boscali",
+   "DisplayName": "suite_reveal_wait",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_reveal"
+   ],
+   "seconds": 2.0
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "LOST attackers destroyed",
+   "Faction": "Primeva",
+   "DisplayName": "Destroy the attacking aircraft",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_lost",
+    "suite_end_lost"
+   ],
+   "completeOrder": "CompleteAll",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "BDF Chicane 1",
+    "BDF Chicane 2",
+    "BDF Chicane 3"
+   ]
+  },
+  {
+   "Type": "WaitSeconds",
+   "UniqueName": "TIME limit reached",
+   "Faction": "Boscali",
+   "DisplayName": "Time limit",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_msg_time",
+    "suite_end_time"
+   ],
+   "seconds": 420.0
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "WIN targets destroyed",
+   "Faction": "Boscali",
+   "DisplayName": "Destroy the targets",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_win",
+    "suite_end_win"
+   ],
+   "completeOrder": "CompleteAll",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "PALA AFV8 SAM"
+   ]
+  }
+ ],
+ "outcomes": [
+  {
+   "Type": "StartObjective",
+   "UniqueName": "suite_start",
+   "objectivesToStart": [
+    "suite_reveal_wait",
+    "LOST attackers destroyed",
+    "TIME limit reached",
+    "WIN targets destroyed"
+   ]
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg",
+   "Message": "AI Suite 09 - Helo Escort. Three BDF Chicanes escort a convoy toward a PALA AFV8 missile vehicle.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "RevealUnit",
+   "UniqueName": "suite_reveal",
+   "UnitsToReveal": [
+    "PALA AFV8 SAM"
+   ]
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_win",
+   "Message": "WIN: objective complete.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_win",
+   "endType": "Victory",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_lost",
+   "Message": "LOST: attacking aircraft destroyed.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_lost",
+   "endType": "Victory",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_time",
+   "Message": "TIME: limit of 420 s reached.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_time",
+   "endType": "Defeat",
+   "endDelay": 5.0
+  }
+ ]
+}

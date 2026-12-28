@@ -1,0 +1,1058 @@
+{
+ "JsonVersion": 6,
+ "MapKey": {
+  "Type": "None",
+  "Path": ""
+ },
+ "missionSettings": {
+  "description": "Mirrored 2v2 Revokers, one StratoLance per side. PALA flies the installed AI, BDF always flies stock.",
+  "allowEventContent": false,
+  "Tags": [],
+  "playerMode": "Singleplayer",
+  "allowRespawn": true,
+  "playerStartingRank": 5,
+  "rankMultiplier": 1.0,
+  "successfulSortieBonus": 0.25,
+  "nuclearEscalationThreshold": 0.0,
+  "strategicEscalationThreshold": 0.0,
+  "minRankTacticalWarhead": 0,
+  "minRankStrategicWarhead": 0,
+  "cameraStartPosition": {
+   "IsOverride": false,
+   "Value": {
+    "Position": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "Rotation": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0,
+     "w": 0.0
+    }
+   }
+  },
+  "missionRoads": {
+   "roads": []
+  },
+  "missionSeaLanes": {
+   "roads": []
+  },
+  "wrecksMaxNumber": -1,
+  "wrecksDecayTime": -1.0
+ },
+ "environment": {
+  "timeOfDay": 11.0,
+  "timeFactor": 0.0,
+  "weatherIntensity": 0.1,
+  "cloudAltitude": 3500.0,
+  "windSpeed": 2.0,
+  "windTurbulence": 0.0,
+  "windHeading": 270.0,
+  "windRandomHeading": 0.0,
+  "moonPhase": 14.0
+ },
+ "aircraft": [
+  {
+   "type": "Fighter1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": -34000.0,
+    "y": 9000.0,
+    "z": -21500.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": 0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "BDF FS-12 Revoker 1 (scythe) vanilla",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "gun_20mm_internal"
+     },
+     {
+      "Key": "AAM2_double_internal"
+     },
+     {
+      "Key": "AAM2_double"
+     },
+     {
+      "Key": "AAM1_single"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 250.0
+  },
+  {
+   "type": "Fighter1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 34000.0,
+    "y": 9000.0,
+    "z": -18500.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": -0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "PALA FS-12 Revoker 1 (scythe)",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "gun_20mm_internal"
+     },
+     {
+      "Key": "AAM2_double_internal"
+     },
+     {
+      "Key": "AAM2_double"
+     },
+     {
+      "Key": "AAM1_single"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 250.0
+  },
+  {
+   "type": "Fighter1",
+   "faction": "Boscali",
+   "globalPosition": {
+    "x": -34000.0,
+    "y": 9000.0,
+    "z": -18500.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": 0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "BDF FS-12 Revoker 2 (scythe) vanilla",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "gun_20mm_internal"
+     },
+     {
+      "Key": "AAM2_double_internal"
+     },
+     {
+      "Key": "AAM2_double"
+     },
+     {
+      "Key": "AAM1_single"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 250.0
+  },
+  {
+   "type": "Fighter1",
+   "faction": "Primeva",
+   "globalPosition": {
+    "x": 34000.0,
+    "y": 9000.0,
+    "z": -21500.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.707107,
+    "z": 0.0,
+    "w": -0.707107
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "UniqueName": "PALA FS-12 Revoker 2 (scythe)",
+   "playerControlled": false,
+   "playerControlledPriority": 0,
+   "savedLoadout": {
+    "Selected": [
+     {
+      "Key": "gun_20mm_internal"
+     },
+     {
+      "Key": "AAM2_double_internal"
+     },
+     {
+      "Key": "AAM2_double"
+     },
+     {
+      "Key": "AAM1_single"
+     }
+    ]
+   },
+   "livery": 0,
+   "liveryType": "Builtin",
+   "liveryName": "",
+   "fuel": 1.0,
+   "skill": 1.0,
+   "bravery": 0.5,
+   "startingSpeed": 250.0
+  }
+ ],
+ "vehicles": [
+  {
+   "type": "HLT-FC",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Fire Control",
+   "globalPosition": {
+    "x": -28500.0,
+    "y": 146.74,
+    "z": -21500.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "HLT-R",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Radar",
+   "globalPosition": {
+    "x": -28476.0,
+    "y": 146.29,
+    "z": -21514.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "SAMTrailer1",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Launcher 1",
+   "globalPosition": {
+    "x": -28562.0,
+    "y": 146.07,
+    "z": -21462.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "HLT-T",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Launcher 1 Tractor",
+   "globalPosition": {
+    "x": -28562.0,
+    "y": 146.07,
+    "z": -21454.7
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "SAMTrailer1",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Launcher 2",
+   "globalPosition": {
+    "x": -28438.0,
+    "y": 146.43,
+    "z": -21462.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "HLT-T",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Launcher 2 Tractor",
+   "globalPosition": {
+    "x": -28438.0,
+    "y": 146.45,
+    "z": -21454.7
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "SAMTrailer1",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Launcher 3",
+   "globalPosition": {
+    "x": -28500.0,
+    "y": 147.27,
+    "z": -21422.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "HLT-T",
+   "faction": "Boscali",
+   "UniqueName": "BDF R9 Battery Launcher 3 Tractor",
+   "globalPosition": {
+    "x": -28500.0,
+    "y": 147.27,
+    "z": -21414.7
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "Truck2-FC",
+   "faction": "Primeva",
+   "UniqueName": "PALA R9 Battery Fire Control",
+   "globalPosition": {
+    "x": 28750.0,
+    "y": 107.7,
+    "z": -20000.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "Truck2-R",
+   "faction": "Primeva",
+   "UniqueName": "PALA R9 Battery Radar",
+   "globalPosition": {
+    "x": 28774.0,
+    "y": 106.68,
+    "z": -20014.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "Truck2-RSAM",
+   "faction": "Primeva",
+   "UniqueName": "PALA R9 Battery Launcher 1",
+   "globalPosition": {
+    "x": 28688.0,
+    "y": 109.43,
+    "z": -19962.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "Truck2-RSAM",
+   "faction": "Primeva",
+   "UniqueName": "PALA R9 Battery Launcher 2",
+   "globalPosition": {
+    "x": 28812.0,
+    "y": 109.43,
+    "z": -19962.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "Truck2-RSAM",
+   "faction": "Primeva",
+   "UniqueName": "PALA R9 Battery Launcher 3",
+   "globalPosition": {
+    "x": 28688.0,
+    "y": 104.1,
+    "z": -20038.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  },
+  {
+   "type": "Truck2-RSAM",
+   "faction": "Primeva",
+   "UniqueName": "PALA R9 Battery Launcher 4",
+   "globalPosition": {
+    "x": 28812.0,
+    "y": 105.82,
+    "z": -20038.0
+   },
+   "rotation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   },
+   "CaptureStrength": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "CaptureDefense": {
+    "IsOverride": false,
+    "Value": 0.0
+   },
+   "holdPosition": true,
+   "skill": 1.0,
+   "waypoints": []
+  }
+ ],
+ "ships": [],
+ "buildings": [],
+ "scenery": [],
+ "containers": [],
+ "missiles": [],
+ "pilots": [],
+ "factions": [
+  {
+   "factionName": "Boscali",
+   "preventJoin": false,
+   "preventDonation": true,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 20.0,
+   "playerTaxRate": 0.2,
+   "regularIncome": 5.0,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 1.0,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 0,
+   "reserveWarheads": 0,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.0,
+   "addAIPerEnemyPlayer": 1.0,
+   "restrictions": {
+    "aircraft": [],
+    "weapons": []
+   },
+   "cameraStartPosition": {
+    "IsOverride": false,
+    "Value": {
+     "Position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "Rotation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 0.0
+     }
+    }
+   }
+  },
+  {
+   "factionName": "Primeva",
+   "preventJoin": false,
+   "preventDonation": true,
+   "supplies": [],
+   "startingBalance": 0.0,
+   "playerJoinAllowance": 20.0,
+   "playerTaxRate": 0.2,
+   "regularIncome": 5.0,
+   "excessFundsDistributePercent": 0.25,
+   "killReward": 1.0,
+   "airSkillMultiplier": 1.0,
+   "surfaceSkillMultiplier": 1.0,
+   "startingWarheads": 0,
+   "reserveWarheads": 0,
+   "reserveAirframes": 0,
+   "extraReservesPerPlayer": 1,
+   "AIAircraftLimit": 0,
+   "reduceAIPerFriendlyPlayer": 1.0,
+   "addAIPerEnemyPlayer": 1.0,
+   "restrictions": {
+    "aircraft": [],
+    "weapons": []
+   },
+   "cameraStartPosition": {
+    "IsOverride": false,
+    "Value": {
+     "Position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "Rotation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 0.0
+     }
+    }
+   }
+  }
+ ],
+ "airbases": [
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "Maris Airport",
+   "DisplayName": "Maris Airport",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1473.0,
+   "Center": {
+    "x": 13042.0,
+    "y": 135.430023,
+    "z": 19565.0
+   },
+   "SelectionPosition": {
+    "x": 12651.2295,
+    "y": 136.2511,
+    "z": 19059.41
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "North Boscali Airbase",
+   "DisplayName": "North Boscali Airbase",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1561.0,
+   "Center": {
+    "x": -18632.0,
+    "y": 138.76001,
+    "z": 32049.0
+   },
+   "SelectionPosition": {
+    "x": -18550.0,
+    "y": 137.057,
+    "z": 32192.7
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "Vigil Cay Naval Airbase",
+   "DisplayName": "Vigil Cay Naval Airbase",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1332.0,
+   "Center": {
+    "x": -33994.5,
+    "y": 18.3999939,
+    "z": -12111.0
+   },
+   "SelectionPosition": {
+    "x": -34213.5664,
+    "y": 19.985,
+    "z": -12459.1035
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "Agrapol Airbase",
+   "DisplayName": "Agrapol Airbase",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 1463.0,
+   "Center": {
+    "x": -1178.0,
+    "y": 140.0,
+    "z": -26941.0
+   },
+   "SelectionPosition": {
+    "x": -1300.6,
+    "y": 141.48,
+    "z": -26787.9
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "South Boscali General Aviation",
+   "DisplayName": "South Boscali General Aviation",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 900.0,
+   "Center": {
+    "x": -9895.2,
+    "y": 136.6,
+    "z": -6309.6
+   },
+   "SelectionPosition": {
+    "x": -10265.02,
+    "y": 136.43,
+    "z": -6532.09
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "Sandrift Airbase",
+   "DisplayName": "Sandrift Airbase",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 975.0,
+   "Center": {
+    "x": 27807.9238,
+    "y": 135.42601,
+    "z": -18907.1738
+   },
+   "SelectionPosition": {
+    "x": 27574.7129,
+    "y": 135.38501,
+    "z": -19348.623
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "Dustbowl Highway Strip",
+   "DisplayName": "Dustbowl Highway Strip",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 746.0,
+   "Center": {
+    "x": 13326.0,
+    "y": 146.12,
+    "z": -7450.0
+   },
+   "SelectionPosition": {
+    "x": 13351.44,
+    "y": 145.872009,
+    "z": -7709.05
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  },
+  {
+   "IsOverride": true,
+   "faction": "None",
+   "UniqueName": "K92 Highway Strip",
+   "DisplayName": "K92 Highway Strip",
+   "Disabled": true,
+   "Capturable": true,
+   "CaptureDefense": 10.0,
+   "CaptureRange": 746.0,
+   "Center": {
+    "x": 18756.0,
+    "y": 136.16,
+    "z": 12406.0
+   },
+   "SelectionPosition": {
+    "x": 18943.8867,
+    "y": 132.815,
+    "z": 12574.958
+   },
+   "Tower": "",
+   "VerticalLandingPoints": [],
+   "ServicePoints": [],
+   "roads": {
+    "roads": []
+   },
+   "runways": []
+  }
+ ],
+ "objectives": [
+  {
+   "Type": "None",
+   "UniqueName": "Mission Start",
+   "Faction": "",
+   "DisplayName": "",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_start",
+    "suite_msg"
+   ]
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "LOST attackers destroyed",
+   "Faction": "Boscali",
+   "DisplayName": "Destroy the attacking aircraft",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_lost",
+    "suite_end_lost"
+   ],
+   "completeOrder": "CompleteAll",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "PALA FS-12 Revoker 1 (scythe)",
+    "PALA FS-12 Revoker 2 (scythe)"
+   ]
+  },
+  {
+   "Type": "WaitSeconds",
+   "UniqueName": "TIME limit reached",
+   "Faction": "Primeva",
+   "DisplayName": "Time limit",
+   "Hidden": true,
+   "Outcomes": [
+    "suite_msg_time",
+    "suite_end_time"
+   ],
+   "seconds": 360.0
+  },
+  {
+   "Type": "DestroyUnits",
+   "UniqueName": "WIN targets destroyed",
+   "Faction": "Primeva",
+   "DisplayName": "Destroy the targets",
+   "Hidden": false,
+   "Outcomes": [
+    "suite_msg_win",
+    "suite_end_win"
+   ],
+   "completeOrder": "CompleteAll",
+   "completeSomePercent": 0.5,
+   "targetUnits": [
+    "BDF FS-12 Revoker 1 (scythe) vanilla",
+    "BDF FS-12 Revoker 2 (scythe) vanilla"
+   ]
+  }
+ ],
+ "outcomes": [
+  {
+   "Type": "StartObjective",
+   "UniqueName": "suite_start",
+   "objectivesToStart": [
+    "LOST attackers destroyed",
+    "TIME limit reached",
+    "WIN targets destroyed"
+   ]
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg",
+   "Message": "AI Suite 06 - BVR R9 vs Stock B. Mirrored 2v2 Revokers, one StratoLance per side. PALA flies the installed AI, BDF always flies stock.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_win",
+   "Message": "WIN: objective complete.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_win",
+   "endType": "Victory",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_lost",
+   "Message": "LOST: attacking aircraft destroyed.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_lost",
+   "endType": "Victory",
+   "endDelay": 5.0
+  },
+  {
+   "Type": "ShowMessage",
+   "UniqueName": "suite_msg_time",
+   "Message": "TIME: limit of 360 s reached.",
+   "PlaySound": true,
+   "ObjectiveFactionOnly": false
+  },
+  {
+   "Type": "EndGame",
+   "UniqueName": "suite_end_time",
+   "endType": "Defeat",
+   "endDelay": 5.0
+  }
+ ]
+}
